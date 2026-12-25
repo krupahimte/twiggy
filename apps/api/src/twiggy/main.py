@@ -44,6 +44,7 @@ from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.mcp.router import PATH as MCP_PATH
 from twiggy.transport.mcp.router import McpEndpoint, build_server
+from twiggy.transport.mcp.tools import Shop
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
@@ -92,11 +93,13 @@ def create_app() -> RequestIdMiddleware:
     app.state.auth_service = AuthService(users, SessionRepo(redis))
     profiles = ProfileRepo(factory, settings.twiggy_field_key)
     app.state.profile_service = ProfileService(users, profiles)
-    app.state.catalog_service = CatalogService(
+    catalog = CatalogService(
         RestaurantRepo(factory), DishRepo(factory), MenuCacheRepo(redis), profiles
     )
+    app.state.catalog_service = catalog
     guardrail = GuardrailService(GuardrailLogRepo(factory))
-    app.state.cart_service = CartService(CartRepo(factory), guardrail)
+    carts = CartService(CartRepo(factory), guardrail)
+    app.state.cart_service = carts
     checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
@@ -129,7 +132,8 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(orders.router)
     app.include_router(api)
     app.include_router(order_stream.router)
-    mcp = McpEndpoint(build_server(), settings.allowed_origins)
+    shop = Shop(catalog, carts, confirmations, orders_service, limits)
+    mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
     app.router.routes.append(Route(MCP_PATH, mcp))
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)

@@ -71,7 +71,7 @@ def _code(kind: str, field: str | None, path: str) -> ErrorCode:
     return ErrorCode.VALIDATION_OUT_OF_RANGE
 
 
-def _problems(errors: Sequence[Any], path: str) -> list[tuple[str | None, ErrorCode]]:
+def problems(errors: Sequence[Any], path: str = "") -> list[tuple[str | None, ErrorCode]]:
     """List each field once, because an optional field reports the same mistake twice."""
     found: dict[str | None, ErrorCode] = {}
     for error in errors:
@@ -80,6 +80,13 @@ def _problems(errors: Sequence[Any], path: str) -> list[tuple[str | None, ErrorC
         field = str(rest[0]) if named else None
         found.setdefault(field, _code(kind, field, path))
     return list(found.items())
+
+
+def summarize(
+    found: list[tuple[str | None, ErrorCode]],
+) -> tuple[ErrorCode, dict[str, JsonValue]]:
+    """Return the first code, and the details that list every problem."""
+    return found[0][1], {"fields": [{"field": field, "code": code} for field, code in found]}
 
 
 async def _twiggy(request: Request, exc: Exception) -> JSONResponse:
@@ -93,11 +100,9 @@ async def _twiggy(request: Request, exc: Exception) -> JSONResponse:
 
 async def _validation(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
-    problems = _problems(exc.errors(), request.scope["path"])
-    code = problems[0][1]
-    fields: list[JsonValue] = [{"field": field, "code": each} for field, each in problems]
+    code, details = summarize(problems(exc.errors(), request.scope["path"]))
     status = 400 if code in BAD_REQUEST else 422
-    return _envelope(code, MESSAGES[code], status, {"fields": fields})
+    return _envelope(code, MESSAGES[code], status, details)
 
 
 async def _http(request: Request, exc: Exception) -> JSONResponse:

@@ -101,10 +101,10 @@ class OrderSummary(Model):
     placed_at: Timestamp
 
 
-class OrderDetail(OrderSummary):
-    """One order with its timeline, for its owner only.
+class OrderProgress(OrderSummary):
+    """One order with its timeline, without the address. This is what assistants get to see.
 
-    Inferred: every field except delivery_address and the existence of a timeline.
+    Inferred: every field except the existence of a timeline.
     """
 
     items: list[OrderItemResponse]
@@ -113,6 +113,11 @@ class OrderDetail(OrderSummary):
     delivered_at: Timestamp | None
     cancelled_at: Timestamp | None
     cancel_reason: str | None
+
+
+class OrderDetail(OrderProgress):
+    """One order in full, for its owner only."""
+
     delivery_address: str = Field(repr=False)
 
 

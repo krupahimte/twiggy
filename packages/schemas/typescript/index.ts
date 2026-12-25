@@ -99,6 +99,8 @@ export {
   OrderPreviewRequestSchema,
   type OrderPreviewResponse,
   OrderPreviewResponseSchema,
+  type OrderProgress,
+  OrderProgressSchema,
   type OrderSource,
   OrderSourceSchema,
   type OrderStatus,

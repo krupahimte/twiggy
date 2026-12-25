@@ -687,9 +687,7 @@ export type GroupResponse = z.infer<typeof GroupResponseSchema>;
 /**
  * OrderDetail
  *
- * One order with its timeline, for its owner only.
- *
- * Inferred: every field except delivery_address and the existence of a timeline.
+ * One order in full, for its owner only.
  */
 export const OrderDetailSchema = z.object({
   id: z.uuid(),
@@ -730,6 +728,32 @@ export const OrderPreviewResponseSchema = z.object({
 });
 
 export type OrderPreviewResponse = z.infer<typeof OrderPreviewResponseSchema>;
+
+/**
+ * OrderProgress
+ *
+ * One order with its timeline, without the address. This is what assistants get to see.
+ *
+ * Inferred: every field except the existence of a timeline.
+ */
+export const OrderProgressSchema = z.object({
+  id: z.uuid(),
+  status: OrderStatusSchema,
+  restaurant: RestaurantRefSchema,
+  total_paise: z.int().gte(0).lte(2147483647),
+  eta_minutes: z.int(),
+  source: OrderSourceSchema,
+  group_id: z.uuid().nullable(),
+  placed_at: z.iso.datetime(),
+  items: z.array(OrderItemResponseSchema),
+  timeline: z.array(OrderEventResponseSchema),
+  accepted_at: z.iso.datetime().nullable(),
+  delivered_at: z.iso.datetime().nullable(),
+  cancelled_at: z.iso.datetime().nullable(),
+  cancel_reason: z.string().nullable(),
+});
+
+export type OrderProgress = z.infer<typeof OrderProgressSchema>;
 
 /**
  * OrderSummary

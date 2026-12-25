@@ -1,9 +1,10 @@
-"""Give every request an ID, and put it on the response and on each log line."""
+"""Give every request an ID, and put it on the response, each log line and the trace."""
 
 import re
 import time
 
 import structlog
+from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -17,8 +18,9 @@ log = structlog.stdlib.get_logger(__name__)
 
 
 class RequestIdMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, tracer: trace.Tracer | None = None) -> None:
         self.app = app
+        self.tracer = tracer or trace.get_tracer(__name__)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -37,18 +39,33 @@ class RequestIdMiddleware:
                 MutableHeaders(scope=message)[HEADER] = request_id
             await send(message)
 
-        with structlog.contextvars.bound_contextvars(request_id=request_id):
+        method = scope["method"]
+        with (
+            structlog.contextvars.bound_contextvars(request_id=request_id),
+            self.tracer.start_as_current_span(
+                method,
+                kind=trace.SpanKind.SERVER,
+                attributes={"http.request.method": method, "twiggy.request_id": request_id},
+            ) as span,
+        ):
             try:
                 await self.app(scope, receive, send_with_id)
             except Exception:
                 log.exception("request_failed")
                 raise
             finally:
+                # The pattern, not the real path, which can contain a share token.
+                route = getattr(scope.get("route"), "path", None)
+                if route:
+                    span.update_name(f"{method} {route}")
+                    span.set_attribute("http.route", route)
+                span.set_attribute("http.response.status_code", status)
+                if status >= 500:
+                    span.set_status(trace.StatusCode.ERROR)
                 log.info(
                     "request",
-                    method=scope["method"],
-                    # The pattern, not the real path, which can contain a share token.
-                    route=getattr(scope.get("route"), "path", None),
+                    method=method,
+                    route=route,
                     status=status,
                     duration_ms=round((time.perf_counter() - start) * 1000, 1),
                 )

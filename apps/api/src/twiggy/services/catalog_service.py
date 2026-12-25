@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+import structlog
+
 from twiggy.domain.catalog import (
     Point,
     Position,
@@ -11,8 +13,13 @@ from twiggy.domain.catalog import (
     distance_km,
     eta_minutes,
 )
-from twiggy.domain.errors import DishNotFoundError, RestaurantNotFoundError
+from twiggy.domain.errors import (
+    DishNotFoundError,
+    RedisUnavailableError,
+    RestaurantNotFoundError,
+)
 from twiggy.repositories.dish_repo import DishRepo
+from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
 from twiggy_schemas.catalog import (
@@ -22,6 +29,12 @@ from twiggy_schemas.catalog import (
     RestaurantQuery,
     RestaurantSummary,
 )
+from twiggy_schemas.entities import Dish
+
+# The longest page is 100, and one more shows whether another page follows.
+CACHED_DISHES = 101
+
+log = structlog.stdlib.get_logger(__name__)
 
 
 def _eta(match: RestaurantMatch, home: Point | None) -> int | None:
@@ -41,10 +54,15 @@ def _summary(match: RestaurantMatch, eta: int | None, described: bool) -> Restau
 
 class CatalogService:
     def __init__(
-        self, restaurants: RestaurantRepo, dishes: DishRepo, profiles: ProfileRepo
+        self,
+        restaurants: RestaurantRepo,
+        dishes: DishRepo,
+        menus: MenuCacheRepo,
+        profiles: ProfileRepo,
     ) -> None:
         self.restaurants = restaurants
         self.dishes = dishes
+        self.menus = menus
         self.profiles = profiles
 
     async def search(
@@ -81,17 +99,45 @@ class CatalogService:
     async def menu(
         self, restaurant_id: UUID, query: MenuQuery, after: Position | None
     ) -> Slice[DishResponse]:
-        """List what can be ordered, also while the restaurant is closed."""
-        dishes = await self.dishes.menu(restaurant_id, query, after, query.limit + 1)
+        """List what can be ordered, also while the restaurant is closed.
+
+        Can be a minute old. Anything that decides on an order must read the dish itself.
+        """
+        # Only the start of the plain menu is cached, so there is one entry per restaurant.
+        # Callers could otherwise fill Redis, which also holds the sessions, with odd filters.
+        filters = query.model_dump(exclude={"cursor", "limit"}, exclude_none=True)
+        if after or filters:
+            dishes = await self.dishes.menu(restaurant_id, query, after, query.limit + 1)
+        else:
+            dishes = await self._first_dishes(restaurant_id)
         if not dishes and await self.restaurants.get(restaurant_id) is None:
             raise RestaurantNotFoundError
-        return cut([DishResponse.model_validate(dish) for dish in dishes], query.limit)
+        return cut(
+            [DishResponse.model_validate(dish) for dish in dishes[: query.limit + 1]], query.limit
+        )
 
     async def dish(self, dish_id: UUID) -> DishResponse:
         dish = await self.dishes.get(dish_id)
         if dish is None:
             raise DishNotFoundError
         return DishResponse.model_validate(dish)
+
+    async def _first_dishes(self, restaurant_id: UUID) -> list[Dish]:
+        try:
+            cached = await self.menus.get(restaurant_id)
+        except RedisUnavailableError:
+            log.warning("menu_cache_unavailable", exc_info=True)
+            return await self.dishes.menu(restaurant_id, MenuQuery(), None, CACHED_DISHES)
+        if cached is not None:
+            return cached
+        dishes = await self.dishes.menu(restaurant_id, MenuQuery(), None, CACHED_DISHES)
+        # An empty menu is not kept, because the restaurant may not exist.
+        if dishes:
+            try:
+                await self.menus.put(restaurant_id, dishes)
+            except RedisUnavailableError:
+                log.warning("menu_cache_unavailable", exc_info=True)
+        return dishes
 
     async def _home(self, user_id: UUID) -> Point | None:
         profile = await self.profiles.get(user_id)

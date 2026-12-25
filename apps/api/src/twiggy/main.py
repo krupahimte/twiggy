@@ -10,6 +10,7 @@ from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
 from twiggy.repositories.dish_repo import DishRepo
+from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
@@ -67,7 +68,9 @@ def create_app() -> RequestIdMiddleware:
     app.state.auth_service = AuthService(users, SessionRepo(redis))
     profiles = ProfileRepo(factory, settings.twiggy_field_key)
     app.state.profile_service = ProfileService(users, profiles)
-    app.state.catalog_service = CatalogService(RestaurantRepo(factory), DishRepo(factory), profiles)
+    app.state.catalog_service = CatalogService(
+        RestaurantRepo(factory), DishRepo(factory), MenuCacheRepo(redis), profiles
+    )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix

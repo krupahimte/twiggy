@@ -1,4 +1,4 @@
-"""Signup, over a real login as the limited role."""
+"""Signup and login, over a real login as the limited role."""
 
 import asyncio
 import threading
@@ -10,7 +10,7 @@ from sqlalchemy import func, select, update
 
 from tests.helpers import Factory, as_app
 from twiggy.db.models import User
-from twiggy.domain.errors import EmailTakenError, WeakPasswordError
+from twiggy.domain.errors import EmailTakenError, InvalidCredentialsError, WeakPasswordError
 from twiggy.repositories.user_repo import UserRepo
 from twiggy.services import auth_service
 from twiggy.services.auth_service import AuthService
@@ -112,3 +112,56 @@ def test_hashing_runs_outside_the_event_loop(monkeypatch: pytest.MonkeyPatch) ->
 
     as_app(work)
     assert [name.startswith("argon2") for name in threads] == [True]
+
+
+def test_login_returns_the_account_whatever_the_case_of_the_email() -> None:
+    async def work(factory: Factory) -> tuple[UserSummary, UserSummary]:
+        created = await service(factory).signup("login@x.in", PASSWORD)
+        return created, await service(factory).login("LOGIN@x.in", PASSWORD)
+
+    created, found = as_app(work)
+    assert found == created
+
+
+@pytest.mark.parametrize("case", ["wrong password", "unknown email", "deleted account"])
+def test_failed_logins_look_the_same_and_do_the_same_work(
+    monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    checked: list[str] = []
+    real = auth_service._matches
+
+    def spy(password_hash: str, password: str) -> bool:
+        checked.append(password_hash.rsplit("$", 2)[0])
+        return real(password_hash, password)
+
+    monkeypatch.setattr(auth_service, "_matches", spy)
+    email = f"{case.replace(' ', '-')}@x.in"
+
+    async def work(factory: Factory) -> InvalidCredentialsError:
+        password = PASSWORD
+        if case != "unknown email":
+            await service(factory).signup(email, PASSWORD)
+        if case == "wrong password":
+            password = SecretStr("Mango-lassi-43")
+        if case == "deleted account":
+            async with factory.begin() as session:
+                await session.execute(
+                    update(User).where(User.email == email).values(deleted_at=func.now())
+                )
+        with pytest.raises(InvalidCredentialsError) as caught:
+            await service(factory).login(email, password)
+        return caught.value
+
+    error = as_app(work)
+    assert str(error) == "Email or password is incorrect."
+    assert error.details == {}
+    # One check each time, at the same cost.
+    assert checked == [auth_service.DUMMY_HASH.rsplit("$", 2)[0]]
+
+
+def test_dummy_password_never_opens_an_account() -> None:
+    async def work(factory: Factory) -> None:
+        with pytest.raises(InvalidCredentialsError):
+            await service(factory).login("nobody@x.in", SecretStr(auth_service.DUMMY_HASH))
+
+    as_app(work)

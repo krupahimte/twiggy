@@ -19,6 +19,14 @@ class TwiggyError(Exception):
         self.details = details or {}
 
 
+class InvalidCredentialsError(TwiggyError):
+    """Does not say whether the email or the password was wrong."""
+
+    code = ErrorCode.AUTH_INVALID_CREDENTIALS
+    status = 401
+    message = "Email or password is incorrect."
+
+
 class EmailTakenError(TwiggyError):
     code = ErrorCode.AUTH_EMAIL_TAKEN
     status = 409

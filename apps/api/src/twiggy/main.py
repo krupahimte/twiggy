@@ -44,6 +44,7 @@ from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
+from twiggy.transport.sse import orders as order_stream
 from twiggy.workers.order_simulator import OrderSimulator
 
 
@@ -123,6 +124,7 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(cart.router)
     api.include_router(orders.router)
     app.include_router(api)
+    app.include_router(order_stream.router)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)
     app.add_middleware(

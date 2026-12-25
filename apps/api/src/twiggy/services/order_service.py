@@ -1,8 +1,9 @@
 """Placing orders, exactly once each, and what happens to them afterwards."""
 
-from collections.abc import Awaitable
+from collections.abc import AsyncIterator, Awaitable
 from datetime import timedelta
 from hashlib import sha256
+from time import monotonic
 from uuid import UUID
 
 import structlog
@@ -23,8 +24,15 @@ from twiggy.repositories.order_repo import OrderRepo
 from twiggy.repositories.order_schedule_repo import OrderScheduleRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import Guard, GuardrailService
+from twiggy_schemas.entities import OrderEvent
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderQuery
+
+# Proxies close a connection that stays silent for longer. Each time, the order is also read
+# again, in case an announcement was lost.
+KEEP_ALIVE = timedelta(seconds=15)
+# Then the client connects again, which checks once more that it may.
+LONGEST_STREAM = timedelta(minutes=30)
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -41,6 +49,12 @@ def _as_placed(order: OrderDetail) -> OrderDetail:
             "cancel_reason": None,
         }
     )
+
+
+def _unseen(events: list[OrderEvent], last: str | None) -> list[OrderEvent]:
+    """Return what came after the event with this ID, or everything if it is not one of them."""
+    ids = [str(event.id) for event in events]
+    return events[ids.index(last) + 1 :] if last in ids else events
 
 
 class OrderService:
@@ -87,6 +101,35 @@ class OrderService:
         await self._best_effort(order_id, self.schedule.remove(user_id, order_id))
         await self._best_effort(order_id, self.channel.publish(order_id, order.status))
         return order
+
+    async def has_news(self, user_id: UUID, order_id: UUID, last: str | None) -> bool:
+        """Whether there is, or can still be, anything after the event `last`."""
+        order = await self.get(user_id, order_id)
+        events = await self.orders.events(user_id, order_id)
+        return order.status in NEXT_STATUS or bool(_unseen(events, last))
+
+    async def follow(
+        self, user_id: UUID, order_id: UUID, last: str | None
+    ) -> AsyncIterator[OrderEvent | None]:
+        """Yield each event after `last` as it happens, and None when nothing did for a while.
+
+        Announcements only say when to look. The events come from Postgres, so none is missed,
+        doubled or out of order.
+        """
+        started = monotonic()
+        # Listen first, then read: a change in between is then noticed.
+        async with self.channel.listen(order_id) as changed:
+            while True:
+                events = await self.orders.events(user_id, order_id)
+                for event in _unseen(events, last):
+                    yield event
+                    last = str(event.id)
+                if not events or events[-1].status not in NEXT_STATUS:
+                    return
+                if monotonic() - started > LONGEST_STREAM.total_seconds():
+                    return
+                if not await changed(KEEP_ALIVE):
+                    yield None
 
     async def advance(self, user_id: UUID, order_id: UUID, step: timedelta) -> timedelta | None:
         """Take the next step if it is due. Returns how long to wait, or None at the end."""

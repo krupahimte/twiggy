@@ -18,6 +18,7 @@ from twiggy.domain.order import (
     OrderPosition,
     Progress,
 )
+from twiggy_schemas import entities
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderEventResponse, OrderItemResponse, OrderSummary
 
@@ -207,6 +208,12 @@ class OrderRepo:
             rows.add_event(order_id, OrderStatus.CANCELLED, now, reason)
             await session.flush()
             return await rows.detail(order_id)
+
+    async def events(self, user_id: UUID, order_id: UUID) -> list[entities.OrderEvent]:
+        """List what happened so far. Empty if this user has no such order."""
+        async with user_session(self.factory, user_id) as session:
+            rows = OrderRows(session, user_id, self.field_key)
+            return [entities.OrderEvent.model_validate(e) for e in await rows.events(order_id)]
 
     async def advance(self, user_id: UUID, order_id: UUID, step: timedelta) -> Progress:
         """Move an order to its next status, if it has been in this one for a whole step."""

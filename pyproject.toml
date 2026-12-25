@@ -23,7 +23,7 @@ twiggy-schemas = { workspace = true }
 
 [tool.ruff]
 line-length = 100
-src = ["apps/api/src", "packages/schemas/python"]
+src = ["apps/api/src", "packages/schemas/python", "packages/redteam"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B"]
@@ -32,10 +32,10 @@ select = ["E", "W", "F", "I", "N", "UP", "B"]
 plugins = ["pydantic.mypy"]
 strict = true
 python_version = "3.12"
-files = ["apps/api", "packages/schemas/python"]
-mypy_path = ["apps/api/src", "apps/api", "packages/schemas/python"]
+files = ["apps/api", "packages/schemas/python", "packages/redteam"]
+mypy_path = ["apps/api/src", "apps/api", "packages/schemas/python", "packages/redteam"]
 explicit_package_bases = true
 
 [tool.pytest.ini_options]
 testpaths = ["apps/api/tests"]
-pythonpath = ["apps/api"]
+pythonpath = ["apps/api", "packages/redteam"]

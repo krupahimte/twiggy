@@ -4,6 +4,7 @@ from typing import ClassVar
 
 from pydantic import JsonValue
 
+from twiggy_schemas.enums import ViolationType
 from twiggy_schemas.errors import ErrorCode
 
 
@@ -102,6 +103,57 @@ class DishNotFoundError(TwiggyError):
     code = ErrorCode.NOT_FOUND
     status = 404
     message = "We can't find this dish."
+
+
+class GuardrailBlockError(TwiggyError):
+    """A change the guardrail refused. Every one is written to the audit log."""
+
+    violation: ClassVar[ViolationType] = ViolationType.OTHER
+
+
+class ProfileRequiredError(GuardrailBlockError):
+    code = ErrorCode.AUTH_PROFILE_REQUIRED
+    status = 403
+    message = "Finish your profile first, so we know what you can eat."
+
+
+class AllergenBlockError(GuardrailBlockError):
+    code = ErrorCode.GUARDRAIL_ALLERGEN
+    status = 422
+    message = "This dish contains something your profile says you avoid."
+    violation = ViolationType.ALLERGEN
+
+
+class AllergenUnknownError(AllergenBlockError):
+    """Nobody recorded whether the dish contains it, which is not the same as "no"."""
+
+    message = "We can't confirm this dish is free of something your profile says you avoid."
+
+
+class DietBlockError(GuardrailBlockError):
+    code = ErrorCode.GUARDRAIL_DIET
+    status = 422
+    message = "This dish doesn't fit the diet in your profile."
+    violation = ViolationType.DIET
+
+
+class RestaurantClosedError(GuardrailBlockError):
+    code = ErrorCode.CART_RESTAURANT_CLOSED
+    status = 409
+    message = "This restaurant is closed right now."
+    violation = ViolationType.CLOSED_RESTAURANT
+
+
+class RestaurantMismatchError(GuardrailBlockError):
+    code = ErrorCode.CART_RESTAURANT_MISMATCH
+    status = 422
+    message = "Your cart has dishes from another restaurant. Clear it to order from this one."
+
+
+class DishSoldOutError(GuardrailBlockError):
+    code = ErrorCode.NOT_FOUND
+    status = 404
+    message = "This dish is sold out right now."
 
 
 class InvalidCursorError(TwiggyError):

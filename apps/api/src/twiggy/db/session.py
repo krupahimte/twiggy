@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 from sqlalchemy import URL, func, make_url, select
-from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -16,6 +16,9 @@ from sqlalchemy.ext.asyncio import (
 
 from twiggy.config import database_url, migration_database_url
 from twiggy.domain.errors import DatabaseUnavailableError
+
+# Classes of Postgres error codes: connection, out of resources, shutting down, disk failure.
+OUTAGES = {"08", "53", "57", "58"}
 
 
 def async_url(raw: str) -> URL:
@@ -61,8 +64,9 @@ async def transaction(factory: async_sessionmaker[AsyncSession]) -> AsyncIterato
     except (OSError, PoolTimeoutError) as exc:
         raise DatabaseUnavailableError from exc
     except DBAPIError as exc:
-        # Anything else, such as a bad query, is our mistake and not an outage.
-        if isinstance(exc, OperationalError) or exc.connection_invalidated:
+        # Anything else is our mistake, such as a bad query or a wrong encryption key.
+        code = getattr(exc.orig, "sqlstate", None) or ""
+        if code[:2] in OUTAGES or exc.connection_invalidated:
             raise DatabaseUnavailableError from exc
         raise
 

@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
@@ -71,6 +71,8 @@ def test_full_and_lost_connections_are_outages_but_a_bad_query_is_not() -> None:
             await lost(factory)
         with pytest.raises(ProgrammingError):
             await simple(factory, "SELECT nope")
+        with pytest.raises(OperationalError, match="Wrong key"):
+            await simple(factory, "SELECT pgp_sym_decrypt(pgp_sym_encrypt('x', 'a'), 'b')")
         # The next request gets a fresh connection.
         await simple(factory, "SELECT 1")
 

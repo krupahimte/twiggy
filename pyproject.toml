@@ -7,6 +7,7 @@ dependencies = ["twiggy"]
 [dependency-groups]
 dev = [
     "mypy>=2.5.0,<3",
+    "pytest>=9.2.0,<10",
     "ruff>=0.17.8,<0.18",
 ]
 
@@ -21,6 +22,7 @@ twiggy = { workspace = true }
 
 [tool.ruff]
 line-length = 100
+src = ["apps/api/src"]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP", "B"]
@@ -28,4 +30,6 @@ select = ["E", "W", "F", "I", "N", "UP", "B"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["apps/api/src"]
+files = ["apps/api"]
+mypy_path = ["apps/api/src"]
+explicit_package_bases = true

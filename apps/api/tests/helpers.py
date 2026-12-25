@@ -63,6 +63,7 @@ async def call(
     client: str = "192.0.2.1",
 ) -> tuple[int, Headers, bytes]:
     """Send one request straight to an app and return the status, headers and body."""
+    path, _, query = path.partition("?")
     sent: list[Message] = []
 
     async def receive() -> Message:
@@ -75,7 +76,7 @@ async def call(
         "type": "http",
         "method": method,
         "path": path,
-        "query_string": b"",
+        "query_string": query.encode(),
         "client": (client, 50000),
         "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
     }

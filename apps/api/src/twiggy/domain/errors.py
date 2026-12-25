@@ -92,6 +92,15 @@ class ProfileIncompleteError(TwiggyError):
         super().__init__({"fields": [{"field": name, "code": self.code} for name in missing]})
 
 
+class InvalidCursorError(TwiggyError):
+    code = ErrorCode.VALIDATION_OUT_OF_RANGE
+    status = 422
+    message = "We can't continue this list from here. Start again from the first page."
+
+    def __init__(self) -> None:
+        super().__init__({"fields": [{"field": "cursor", "code": self.code}]})
+
+
 class UpstreamError(TwiggyError):
     status = 502
     message = "We can't reach part of our service right now. Try again in a minute."

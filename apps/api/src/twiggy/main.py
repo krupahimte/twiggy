@@ -9,7 +9,9 @@ from opentelemetry import trace
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
+from twiggy.repositories.cart_repo import CartRepo
 from twiggy.repositories.dish_repo import DishRepo
+from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
@@ -18,7 +20,9 @@ from twiggy.repositories.session_repo import SessionRepo
 from twiggy.repositories.token_repo import TokenRepo
 from twiggy.repositories.user_repo import UserRepo
 from twiggy.services.auth_service import AuthService
+from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
+from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
 from twiggy.services.token_service import TokenService
@@ -29,7 +33,7 @@ from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth, dishes, me, restaurants, tokens
+from twiggy.transport.rest import auth, cart, dishes, me, restaurants, tokens
 
 
 def create_app() -> RequestIdMiddleware:
@@ -71,6 +75,9 @@ def create_app() -> RequestIdMiddleware:
     app.state.catalog_service = CatalogService(
         RestaurantRepo(factory), DishRepo(factory), MenuCacheRepo(redis), profiles
     )
+    app.state.cart_service = CartService(
+        CartRepo(factory), GuardrailService(GuardrailLogRepo(factory))
+    )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
@@ -82,6 +89,7 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(tokens.router)
     api.include_router(restaurants.router)
     api.include_router(dishes.router)
+    api.include_router(cart.router)
     app.include_router(api)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)

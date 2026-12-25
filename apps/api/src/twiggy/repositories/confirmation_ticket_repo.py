@@ -19,7 +19,8 @@ class ConfirmationTicketRepo:
 
     async def put(self, confirmation_id: UUID, ticket: Ticket, expires_at: datetime) -> None:
         with redis_errors():
-            await self.redis.set(_key(confirmation_id), ticket.model_dump_json(), exat=expires_at)
+            # Milliseconds. Whole seconds would end it before the time the user was told.
+            await self.redis.set(_key(confirmation_id), ticket.model_dump_json(), pxat=expires_at)
 
     async def get(self, confirmation_id: UUID) -> Ticket | None:
         with redis_errors():

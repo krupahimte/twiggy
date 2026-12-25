@@ -97,10 +97,10 @@ def test_asking_again_does_not_buy_time(monkeypatch: pytest.MonkeyPatch) -> None
             ends = await redis.pexpiretime(f"confirmation:{confirmation}")
             assert (await me.send("POST", "/orders/preview"))[1] == shown
             assert await redis.pexpiretime(f"confirmation:{confirmation}") == ends
-        # Redis may let go a little early, but never outlives what the user was told.
+        # Redis keeps it for as long as the user was told, to the millisecond.
         end = datetime.fromisoformat(shown["expires_at"]).timestamp() * 1000
         assert end == pytest.approx((await end_of(confirmation)).timestamp() * 1000)
-        assert end - 1000 < ends <= end
+        assert end - 1 < ends <= end
 
     with_app(monkeypatch, work)
 

@@ -1,0 +1,12 @@
+[project]
+name = "twiggy-schemas"
+version = "0.0.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["pydantic[email]>=2.14.4,<3"]
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""

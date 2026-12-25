@@ -4,12 +4,18 @@ The rules read recorded facts (flags, allergen lists, IDs) and never a name or a
 because restaurants write those and can put anything in them.
 """
 
+from collections.abc import AsyncIterator, Iterable
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+import structlog
 from pydantic import JsonValue
 
-from twiggy.domain.cart import CartState, Eater, Offer
+from twiggy.domain.cart import ApprovedItem, ApprovedRemoval, CartState, Eater, Offer
 from twiggy.domain.errors import (
     AllergenBlockError,
     AllergenUnknownError,
+    DatabaseUnavailableError,
     DietBlockError,
     DishSoldOutError,
     GuardrailBlockError,
@@ -17,6 +23,8 @@ from twiggy.domain.errors import (
     RestaurantClosedError,
     RestaurantMismatchError,
 )
+from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
+from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
 from twiggy_schemas.entities import Dish
 
@@ -34,6 +42,8 @@ UNRECORDED = frozenset(
         Allergen.SULPHITES,
     }
 )
+
+log = structlog.stdlib.get_logger(__name__)
 
 
 def over_budget(total_paise: int) -> bool:
@@ -77,3 +87,50 @@ def find_block(eater: Eater | None, offer: Offer, cart: CartState) -> GuardrailB
     if not dish.is_available:
         return DishSoldOutError(about | {"reason": "sold_out"})
     return None
+
+
+class Guard:
+    """Hands out approvals, without which the cart repository writes nothing."""
+
+    def item(
+        self, eater: Eater | None, offer: Offer, cart: CartState, quantity: int
+    ) -> ApprovedItem:
+        """Approve `quantity` as the new total of a dish, or raise the block."""
+        if block := find_block(eater, offer, cart):
+            raise block
+        return ApprovedItem(offer.dish.id, offer.dish.restaurant_id, quantity)
+
+    def removal(self, item_ids: Iterable[UUID]) -> ApprovedRemoval:
+        """Always approved: taking food out must work, above all when it became unsafe."""
+        return ApprovedRemoval(tuple(item_ids))
+
+
+class GuardrailService:
+    def __init__(self, logs: GuardrailLogRepo) -> None:
+        self.logs = logs
+
+    @asynccontextmanager
+    async def watch(
+        self, user_id: UUID, tool: str, given: dict[str, JsonValue]
+    ) -> AsyncIterator[Guard]:
+        """The only way to get a guard, so no block goes unrecorded.
+
+        Open it around the database transaction and not inside: a block undoes the transaction,
+        and the record must survive that.
+        """
+        try:
+            yield Guard()
+        except GuardrailBlockError as block:
+            await self._record(user_id, tool, given, block)
+            raise
+
+    async def _record(
+        self, user_id: UUID, tool: str, given: dict[str, JsonValue], block: GuardrailBlockError
+    ) -> None:
+        request_id = structlog.contextvars.get_contextvars().get("request_id", "")
+        payload = clean({"input": given, "code": block.code.value, "details": block.details})
+        try:
+            await self.logs.add(user_id, request_id, tool, block.violation, payload)
+        except DatabaseUnavailableError:
+            # The caller must still hear about the block, so the log stream keeps the record.
+            log.error("guardrail_log_failed", tool=tool, block=payload, exc_info=True)

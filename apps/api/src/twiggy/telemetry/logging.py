@@ -3,6 +3,7 @@
 import logging
 import re
 import sys
+from typing import Any
 
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
@@ -11,17 +12,18 @@ SENSITIVE = re.compile(r"password|token|secret|key|auth|cookie|address", re.IGNO
 REDACTED = "[redacted]"
 
 
-def _clean(value: object) -> object:
+def clean(value: Any) -> Any:
+    """Hide the values of sensitive fields, at any depth."""
     if isinstance(value, dict):
-        return {k: REDACTED if SENSITIVE.search(str(k)) else _clean(v) for k, v in value.items()}
+        return {k: REDACTED if SENSITIVE.search(str(k)) else clean(v) for k, v in value.items()}
     if isinstance(value, list | tuple):
-        return [_clean(v) for v in value]
+        return [clean(v) for v in value]
     return value
 
 
 def redact(_: WrappedLogger, __: str, event: EventDict) -> EventDict:
     """Hide values by field name. Text inside a message cannot be checked, so keep it out."""
-    return {k: REDACTED if SENSITIVE.search(k) else _clean(v) for k, v in event.items()}
+    return {k: REDACTED if SENSITIVE.search(k) else clean(v) for k, v in event.items()}
 
 
 def configure_logging(level: str) -> None:

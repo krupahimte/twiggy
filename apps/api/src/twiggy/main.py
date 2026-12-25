@@ -7,6 +7,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, FastAPI
 from opentelemetry import trace
+from starlette.routing import Route
 
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
@@ -41,6 +42,8 @@ from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
+from twiggy.transport.mcp.router import PATH as MCP_PATH
+from twiggy.transport.mcp.router import McpEndpoint, build_server
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
@@ -63,7 +66,8 @@ def create_app() -> RequestIdMiddleware:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         worker = asyncio.create_task(simulator.run())
-        yield
+        async with mcp.sessions.run():
+            yield
         worker.cancel()
         with suppress(asyncio.CancelledError):
             await worker
@@ -125,6 +129,8 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(orders.router)
     app.include_router(api)
     app.include_router(order_stream.router)
+    mcp = McpEndpoint(build_server(), settings.allowed_origins)
+    app.router.routes.append(Route(MCP_PATH, mcp))
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)
     app.add_middleware(

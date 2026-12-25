@@ -64,6 +64,12 @@ class NotPermittedError(TwiggyError):
     message = "Access tokens can't be used here. Sign in on the website instead."
 
 
+class EvalSecretError(TwiggyError):
+    code = ErrorCode.AUTH_NOT_PERMITTED
+    status = 403
+    message = "This is only for our own automated tests."
+
+
 class TokenLabelTakenError(TwiggyError):
     code = ErrorCode.TOKEN_LABEL_TAKEN
     status = 409

@@ -37,7 +37,7 @@ def _matches(password_hash: str, password: str) -> bool:
         return False
 
 
-async def _hash(password: SecretStr) -> str:
+async def hash_password(password: SecretStr) -> str:
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(POOL, HASHER.hash, password.get_secret_value())
 
@@ -68,7 +68,7 @@ class AuthService:
         """
         if is_common(password.get_secret_value()):
             raise WeakPasswordError
-        user = await self.users.add(email, await _hash(password))
+        user = await self.users.add(email, await hash_password(password))
         if user is None:
             raise EmailTakenError
         return await self._open(user, replaces)

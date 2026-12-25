@@ -32,6 +32,7 @@ from twiggy.services.auth_service import AuthService
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.eval_service import EvalService
 from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.order_service import OrderService
 from twiggy.services.profile_service import ProfileService
@@ -48,6 +49,8 @@ from twiggy.transport.mcp.tools import Shop
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
+from twiggy.transport.rest import eval as eval_tokens
+from twiggy.transport.rest.eval import EvalGuard
 from twiggy.transport.sse import orders as order_stream
 from twiggy.workers.order_simulator import OrderSimulator
 
@@ -117,7 +120,9 @@ def create_app() -> RequestIdMiddleware:
     )
     app.state.order_service = orders_service
     simulator = OrderSimulator(orders_service, schedule, step)
-    app.state.token_service = TokenService(TokenRepo(factory))
+    token_service = TokenService(TokenRepo(factory))
+    app.state.token_service = token_service
+    app.state.eval_service = EvalService(users, profiles, token_service)
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
     )
@@ -130,6 +135,8 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(dishes.router)
     api.include_router(cart.router)
     api.include_router(orders.router)
+    eval_guard = EvalGuard(settings.eval_service_secret)
+    api.include_router(eval_tokens.router, dependencies=[Depends(eval_guard)])
     app.include_router(api)
     app.include_router(order_stream.router)
     shop = Shop(catalog, carts, confirmations, orders_service, limits)

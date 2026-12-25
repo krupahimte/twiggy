@@ -45,6 +45,14 @@ def caller_address(request: Request, proxy_secret: SecretStr | None) -> str:
     return (_group(request.client.host) if request.client else None) or "unknown"
 
 
+async def count(request: Request, service: RateLimitService, limit: Limit, subject: str) -> None:
+    """Count this request, and refuse it if the limit is used up."""
+    usage = await service.use(limit, subject)
+    request.state.rate_limit = usage
+    if not usage.allowed:
+        raise RateLimitError
+
+
 class LimitByAddress:
     """A dependency that counts each request under the caller's IP address."""
 
@@ -56,10 +64,8 @@ class LimitByAddress:
         self.proxy_secret = proxy_secret
 
     async def __call__(self, request: Request) -> None:
-        usage = await self.service.use(self.limit, caller_address(request, self.proxy_secret))
-        request.state.rate_limit = usage
-        if not usage.allowed:
-            raise RateLimitError
+        address = caller_address(request, self.proxy_secret)
+        await count(request, self.service, self.limit, address)
 
 
 class RateLimitHeadersMiddleware:

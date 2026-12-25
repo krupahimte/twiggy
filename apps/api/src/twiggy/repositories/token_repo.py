@@ -5,7 +5,7 @@ So every query here must name either the token's hash or the user.
 
 from uuid import UUID
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -17,6 +17,26 @@ from twiggy_schemas.entities import Token
 class TokenRepo:
     def __init__(self, factory: async_sessionmaker[AsyncSession]) -> None:
         self.factory = factory
+
+    async def by_hash(self, token_hash: str) -> Token | None:
+        """Find a token, revoked or not, unless its account was deleted."""
+        stmt = (
+            select(models.Token)
+            .join(models.User, models.User.id == models.Token.user_id)
+            .where(models.Token.token_hash == token_hash, models.User.deleted_at.is_(None))
+        )
+        async with transaction(self.factory) as session:
+            row = await session.scalar(stmt)
+        return None if row is None else Token.model_validate(row)
+
+    async def mark_used(self, token_hash: str) -> None:
+        stmt = (
+            update(models.Token)
+            .where(models.Token.token_hash == token_hash)
+            .values(last_used_at=func.now())
+        )
+        async with transaction(self.factory) as session:
+            await session.execute(stmt)
 
     async def add(self, user_id: UUID, label: str, token_hash: str) -> Token | None:
         """Store a token, or return None if this user has an active one with this label."""

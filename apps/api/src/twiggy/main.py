@@ -59,13 +59,14 @@ def create_app() -> RequestIdMiddleware:
     )
     factory = create_session_factory(engine)
     users = UserRepo(factory)
+    limits = RateLimitService(RateLimitRepo(redis))
+    app.state.rate_limits = limits
     app.state.auth_service = AuthService(users, SessionRepo(redis))
     app.state.profile_service = ProfileService(users, ProfileRepo(factory))
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
     )
-    limits = RateLimitService(RateLimitRepo(redis))
     auth_limit = LimitByAddress(limits, AUTH_PER_IP, settings.proxy_secret)
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(guard)])
     api.include_router(auth.router, dependencies=[Depends(auth_limit)])

@@ -25,8 +25,15 @@ SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 SIGN_IN_PATHS = {"/api/v1/auth/signup", "/api/v1/auth/login"}
 
 
+def bearer_token(request: Request) -> SecretStr | None:
+    scheme, separator, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not separator:
+        return None
+    return SecretStr(token.strip())
+
+
 def has_bearer(request: Request) -> bool:
-    return request.headers.get("Authorization", "").lower().startswith("bearer ")
+    return bearer_token(request) is not None
 
 
 class CsrfGuard:

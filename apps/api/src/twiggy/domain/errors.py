@@ -51,6 +51,12 @@ class TokenInvalidError(TwiggyError):
     message = "This access token isn't valid."
 
 
+class TokenRevokedError(TwiggyError):
+    code = ErrorCode.AUTH_TOKEN_REVOKED
+    status = 401
+    message = "This access token was revoked. Create a new one."
+
+
 class NotPermittedError(TwiggyError):
     code = ErrorCode.AUTH_NOT_PERMITTED
     status = 403

@@ -1,14 +1,25 @@
 """Access tokens, which let a tool act for a user without a browser."""
 
 import secrets
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import UUID
 
-from twiggy.domain.errors import TokenLabelTakenError, TokenNotFoundError
+from pydantic import SecretStr
+
+from twiggy.domain.errors import (
+    TokenInvalidError,
+    TokenLabelTakenError,
+    TokenNotFoundError,
+    TokenRevokedError,
+)
 from twiggy.repositories.token_repo import TokenRepo
+from twiggy_schemas.entities import Token
 from twiggy_schemas.user import TokenCreatedResponse, TokenListResponse, TokenSummary
 
 PREFIX = "twg_"
+# Saves a database write on most requests. The time shown can be this much behind.
+USED_EVERY = timedelta(minutes=1)
 
 
 def _hash(raw: str) -> str:
@@ -35,3 +46,17 @@ class TokenService:
     async def revoke(self, user_id: UUID, token_id: UUID) -> None:
         if not await self.tokens.revoke(user_id, token_id):
             raise TokenNotFoundError
+
+    async def authenticate(self, raw: SecretStr) -> Token:
+        """Find the token a caller sent. Checked on every request, so revoking works at once."""
+        value = raw.get_secret_value()
+        token = await self.tokens.by_hash(_hash(value)) if value.startswith(PREFIX) else None
+        if token is None:
+            raise TokenInvalidError
+        if token.revoked_at:
+            raise TokenRevokedError
+        return token
+
+    async def record_use(self, token: Token) -> None:
+        if token.last_used_at is None or datetime.now(UTC) - token.last_used_at >= USED_EVERY:
+            await self.tokens.mark_used(token.token_hash)

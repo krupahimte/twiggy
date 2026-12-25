@@ -5,11 +5,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Request
+from pydantic import SecretStr
 
-from twiggy.domain.errors import NotPermittedError, TokenInvalidError, TokenMissingError
+from twiggy.domain.errors import NotPermittedError, TokenMissingError
 from twiggy.services.auth_service import AuthService
+from twiggy.services.rate_limit_service import API_PER_TOKEN, RateLimitService
+from twiggy.services.token_service import TokenService
 from twiggy.transport.cookies import keep_session, session_id_from
-from twiggy.transport.csrf import has_bearer
+from twiggy.transport.csrf import bearer_token, has_bearer
+from twiggy.transport.rate_limit import count
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,15 @@ def auth_service(request: Request) -> AuthService:
 Auth = Annotated[AuthService, Depends(auth_service)]
 
 
+async def _from_token(request: Request, raw: SecretStr) -> AuthenticatedUser:
+    tokens: TokenService = request.app.state.token_service
+    limits: RateLimitService = request.app.state.rate_limits
+    token = await tokens.authenticate(raw)
+    await count(request, limits, API_PER_TOKEN, str(token.id))
+    await tokens.record_use(token)
+    return AuthenticatedUser(token.user_id)
+
+
 async def _from_cookie(request: Request, auth: AuthService) -> AuthenticatedUser:
     session_id = session_id_from(request)
     if session_id is None:
@@ -36,8 +49,9 @@ async def _from_cookie(request: Request, auth: AuthService) -> AuthenticatedUser
 
 async def authenticated_user(request: Request, auth: Auth) -> AuthenticatedUser:
     # The CSRF guard skips requests with a bearer token, so their cookies must not count.
-    if has_bearer(request):
-        raise TokenInvalidError
+    # An empty token is still one, so compare with None.
+    if (raw := bearer_token(request)) is not None:
+        return await _from_token(request, raw)
     return await _from_cookie(request, auth)
 
 

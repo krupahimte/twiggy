@@ -6,6 +6,7 @@ from twiggy.domain.rate_limit import Limit, Usage
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 
 AUTH_PER_IP = Limit("auth-ip", requests=10, window=timedelta(minutes=1))
+API_PER_TOKEN = Limit("api-token", requests=120, window=timedelta(minutes=1))
 
 
 class RateLimitService:

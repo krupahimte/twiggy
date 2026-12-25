@@ -1,8 +1,14 @@
 """Redis client."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import ExponentialBackoff
+from redis.exceptions import RedisError
+
+from twiggy.domain.errors import RedisUnavailableError
 
 
 def create_redis(url: str) -> Redis:
@@ -15,3 +21,12 @@ def create_redis(url: str) -> Redis:
         socket_timeout=2,
         retry=Retry(ExponentialBackoff(), 1),
     )
+
+
+@contextmanager
+def redis_errors() -> Iterator[None]:
+    """Turn any Redis failure into the error callers know."""
+    try:
+        yield
+    except RedisError as exc:
+        raise RedisUnavailableError from exc

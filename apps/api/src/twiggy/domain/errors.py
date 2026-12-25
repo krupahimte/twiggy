@@ -67,3 +67,9 @@ class CsrfMismatchError(TwiggyError):
     code = ErrorCode.AUTH_CSRF_MISMATCH
     status = 403
     message = "We couldn't confirm this request came from our site. Refresh the page and try again."
+
+
+class RateLimitError(TwiggyError):
+    code = ErrorCode.RATE_LIMIT
+    status = 429
+    message = "Too many attempts. Wait a minute and try again."

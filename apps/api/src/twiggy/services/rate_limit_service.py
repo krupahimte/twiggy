@@ -1,0 +1,17 @@
+"""How often each caller may do something."""
+
+from datetime import timedelta
+
+from twiggy.domain.rate_limit import Limit, Usage
+from twiggy.repositories.rate_limit_repo import RateLimitRepo
+
+AUTH_PER_IP = Limit("auth-ip", requests=10, window=timedelta(minutes=1))
+
+
+class RateLimitService:
+    def __init__(self, repo: RateLimitRepo) -> None:
+        self.repo = repo
+
+    async def use(self, limit: Limit, subject: str) -> Usage:
+        """Count a request. The caller must refuse it if `allowed` is false."""
+        return await self.repo.hit(limit, subject)

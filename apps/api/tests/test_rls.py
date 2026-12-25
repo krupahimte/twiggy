@@ -11,7 +11,7 @@ from tests.test_schema import ALICE, BOB, DISH, GROUP, HOST, insert_valid, names
 pytestmark = pytest.mark.usefixtures("migrated")
 
 PROTECTED = {
-    "profiles", "tokens", "carts", "cart_items", "orders", "order_items", "order_events",
+    "profiles", "carts", "cart_items", "orders", "order_items", "order_events",
     "confirmations", "memory_embeddings", "session_logs", "voice_sessions",
     "group_carts", "group_participants", "group_cart_items",
 }  # fmt: skip
@@ -73,10 +73,20 @@ def test_user_cannot_write_a_row_for_someone_else() -> None:
         await become(conn, user=BOB)
         with pytest.raises(ProgrammingError, match="row-level security"):
             await conn.exec_driver_sql(
-                f"INSERT INTO tokens (user_id, label, token_hash) VALUES ('{ALICE}', 'x', 't9')"
+                "INSERT INTO voice_sessions (user_id, stt_provider, tts_provider) "
+                f"VALUES ('{ALICE}', 'web_speech', 'none')"
             )
 
     rolled_back(work)
+
+
+def test_token_is_found_by_hash_before_the_user_is_known() -> None:
+    async def work(conn: AsyncConnection) -> str:
+        await prepare(conn)
+        await become(conn)
+        return str(await conn.scalar(text("SELECT user_id FROM tokens WHERE token_hash = 't1'")))
+
+    assert rolled_back(work) == ALICE
 
 
 def test_guest_sees_the_group_and_nothing_else() -> None:

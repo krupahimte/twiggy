@@ -31,5 +31,9 @@ select = ["E", "W", "F", "I", "N", "UP", "B"]
 strict = true
 python_version = "3.12"
 files = ["apps/api"]
-mypy_path = ["apps/api/src"]
+mypy_path = ["apps/api/src", "apps/api"]
 explicit_package_bases = true
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests"]
+pythonpath = ["apps/api"]

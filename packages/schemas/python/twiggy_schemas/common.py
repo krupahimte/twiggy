@@ -58,12 +58,27 @@ def _require_utc(value: datetime) -> datetime:
 
 
 Timestamp = Annotated[AwareDatetime, BeforeValidator(_require_iso), AfterValidator(_require_utc)]
+
+
+def _storable(value: str) -> str:
+    # Valid in JSON, but Postgres cannot store it in text.
+    if "\0" in value:
+        raise ValueError("must not contain a null character")
+    return value
+
+
 # Strict, because Pydantic otherwise reads `true` as 1 and "3" as 3.
 Paise = Annotated[int, Field(strict=True, ge=0, le=INT4_MAX)]
 Flag = Annotated[bool, Field(strict=True)]
 Quantity = Annotated[int, Field(strict=True, ge=1, le=50)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
-FreeText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
+    AfterValidator(_storable),
+]
+FreeText = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(_storable)
+]
 Rating = Annotated[float, Field(ge=0, le=5)]
 SpiceLevel = Annotated[int, Field(ge=0, le=5)]
 

@@ -9,14 +9,14 @@ from typing import Any, get_args
 from uuid import UUID
 
 import pytest
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from sqlalchemy import CheckConstraint, inspect
 
 from twiggy.db.models import Base
 from twiggy_schemas import entities, enums
 from twiggy_schemas.cart import CartItemAddRequest
 from twiggy_schemas.catalog import MenuQuery, RestaurantQuery
-from twiggy_schemas.common import Allergen, Diet, PageQuery, Request, Timestamp
+from twiggy_schemas.common import Allergen, Diet, FreeText, Name, PageQuery, Request, Timestamp
 from twiggy_schemas.export import openapi
 from twiggy_schemas.group import GroupCreateRequest, GroupItemPatchRequest, GroupJoinRequest
 from twiggy_schemas.order import OrderPlaceRequest
@@ -193,3 +193,11 @@ def test_password_with_broken_unicode_is_rejected(
     with pytest.raises(ValidationError) as caught:
         model.model_validate(body)
     assert [error["type"] for error in caught.value.errors()] == ["string_unicode"]
+
+
+@pytest.mark.parametrize("kind", [Name, FreeText])
+def test_text_that_postgres_cannot_store_is_rejected(kind: Any) -> None:
+    adapter: TypeAdapter[str] = TypeAdapter(kind)
+    assert adapter.validate_python(" laptop ") == "laptop"
+    with pytest.raises(ValidationError):
+        adapter.validate_python("lap\0top")

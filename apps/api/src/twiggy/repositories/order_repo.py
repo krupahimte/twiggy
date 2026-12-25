@@ -90,6 +90,15 @@ class OrderRows:
         )
         return await self.session.scalar(stmt)
 
+    async def key_used(self, key: str, within: timedelta) -> bool:
+        """Whether a request with this key made any order lately."""
+        stmt = select(models.Order.id).where(
+            models.Order.user_id == self.user_id,
+            models.Order.placed_at > await self.now() - within,
+            models.Order.meta[KEY].astext == key,
+        )
+        return await self.session.scalar(stmt.limit(1)) is not None
+
     async def lock(self, order_id: UUID) -> models.Order | None:
         """Read an order and make every other change to it wait."""
         stmt = (

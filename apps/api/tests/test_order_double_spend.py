@@ -4,12 +4,13 @@ import asyncio
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
-from tests.helpers import holding, queued
+from tests.helpers import holding, open_redis, queued
 from tests.test_cart_routes import menu
+from tests.test_cart_service import owner
 from tests.test_order_place import orders_of, place, previewed, refused
 from tests.test_order_preview import customer, fill
 from tests.test_token_routes import new_token
@@ -67,6 +68,54 @@ def test_one_key_for_two_confirmations_at_once(monkeypatch: pytest.MonkeyPatch) 
         assert error["code"] == "VALIDATION_OUT_OF_RANGE"
         assert error["details"]["fields"][0]["field"] == "X-Idempotency-Key"
         assert await orders_of(user_id) == 1
+
+    with_app(monkeypatch, work)
+
+
+def test_a_refused_twin_does_not_free_the_key_of_an_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ids = menu(feast={"price_paise": 100_001})
+
+    async def work(app: ASGIApp) -> None:
+        me, user_id = await customer(app)
+        await fill(me, ids["feast"], quantity=2)
+        confirmation, key = await previewed(me), uuid4().hex
+        row = select(Confirmation.id).where(Confirmation.id == UUID(confirmation))
+        async with holding(row.with_for_update()) as conn:
+            no = asyncio.create_task(place(me, confirmation, key))
+            await queued(conn, 1)
+            yes = asyncio.create_task(place(me, confirmation, key, budget_confirmed=True))
+            await queued(conn, 2)
+        first = await yes
+        assert ((await no)[0], first[0]) == (422, 201)
+
+        await fill(me, ids["feast"])
+        second = await previewed(me)
+        # Each refusal makes Redis forget the key again. The order still knows it.
+        for _ in range(2):
+            status, answer = await place(me, second, key)
+            assert (status, answer["error"]["code"]) == (422, "VALIDATION_OUT_OF_RANGE")
+            assert answer["error"]["details"]["fields"][0]["field"] == "X-Idempotency-Key"
+        assert await place(me, confirmation, key, budget_confirmed=True) == first
+        assert await orders_of(user_id) == 1
+
+        # Keys are remembered for a day, wherever they are stored.
+        async def age(interval: str) -> None:
+            await owner(
+                text(
+                    f"UPDATE orders SET placed_at = placed_at - interval '{interval}' "
+                    f"WHERE user_id = '{user_id}'"
+                )
+            )
+            async with open_redis() as redis:
+                async for name in redis.scan_iter(f"idempotency:{user_id}:*"):
+                    await redis.delete(name)
+
+        await age("23 hours 50 minutes")
+        assert (await place(me, second, key))[0] == 422
+        await age("10 minutes")
+        assert (await place(me, second, key))[0] == 201
 
     with_app(monkeypatch, work)
 

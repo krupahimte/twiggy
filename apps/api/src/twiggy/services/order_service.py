@@ -18,6 +18,7 @@ from twiggy.domain.errors import (
 )
 from twiggy.domain.order import NEXT_STATUS, OrderPosition, OrderSlice, Preview, Snapshot
 from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
+from twiggy.repositories.idempotency_repo import TTL as KEY_TTL
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
@@ -202,6 +203,10 @@ class OrderService:
         cart = await checkout.cart()
         if cart is None or cart.before.id != agreed.cart_id:
             raise ConfirmationInvalidError({"reason": "cart_changed"})
+        # Redis may have forgotten the key, for example because a refused twin of the request that
+        # made the order freed it. The cart's lock keeps the user's other orders out meanwhile.
+        if await checkout.orders.key_used(key, KEY_TTL):
+            raise IdempotencyKeyReusedError
         eater, offers = await cart.eater(), await cart.offers()
         approved = guard.order(
             eater, offers, cart.before, confirmation_id, preview, budget_confirmed

@@ -1,6 +1,10 @@
 """Async engine and session factory."""
 
-from sqlalchemy import URL, make_url
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+from sqlalchemy import URL, func, make_url, select
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -42,3 +46,15 @@ def create_owner_engine() -> AsyncEngine:
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     # Objects stay readable after commit; a lazy reload would fail under asyncio.
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def user_session(
+    factory: async_sessionmaker[AsyncSession], user_id: UUID
+) -> AsyncIterator[AsyncSession]:
+    """Open a transaction in which row-level security sees `user_id`. Commits on success."""
+    async with factory.begin() as session:
+        # SET LOCAL, in the form that takes a parameter. It ends with the transaction, so a
+        # pooled connection never carries one user into another's request.
+        await session.execute(select(func.set_config("app.user_id", str(user_id), True)))
+        yield session

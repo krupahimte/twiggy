@@ -84,6 +84,35 @@ def test_weak_password_is_rejected_without_showing_it(password: str) -> None:
     assert password not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    ("password", "accepted"),
+    [
+        # Three kinds are enough, whichever one is missing. All have exactly 12 characters.
+        ("Mangolassi42", True),
+        ("mango-lassi4", True),
+        ("MANGO-LASSI4", True),
+        ("Mango-lassi-", True),
+        # Two are not.
+        ("mangolassi42", False),
+        ("MANGOLASSI42", False),
+        ("mango-lassi-", False),
+        ("MANGO-LASSI-", False),
+        ("MangoLassiXy", False),
+        ("1234-5678-90", False),
+        # All four kinds do not make up for a missing character.
+        ("Mango-lass4", False),
+        ("Aa1-" * 32, True),
+        ("Aa1-" * 32 + "A", False),
+    ],
+)
+def test_password_length_and_character_kinds(password: str, accepted: bool) -> None:
+    body = {"email": "a@gmail.com", "password": password}
+    if accepted:
+        SignupRequest.model_validate(body)
+    else:
+        rejects(SignupRequest, body)
+
+
 def test_login_does_not_judge_password_strength() -> None:
     LoginRequest.model_validate({"email": "a@gmail.com", "password": "x"})
 

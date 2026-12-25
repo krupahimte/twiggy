@@ -8,8 +8,9 @@ from uuid import UUID
 import pytest
 import structlog
 from fastapi import FastAPI
-from starlette.types import Message
+from starlette.types import ASGIApp, Message
 
+from tests.browser import Browser, with_app
 from twiggy.telemetry.logging import configure_logging
 from twiggy.transport.request_id import RequestIdMiddleware
 
@@ -137,3 +138,34 @@ def test_library_logs_are_json_and_level_applies(capsys: Capture) -> None:
         "warning",
         "some.library",
     )
+
+
+@pytest.mark.usefixtures("app_login")
+def test_passwords_are_never_logged_or_repeated(
+    capsys: Capture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def work(app: ASGIApp) -> str:
+        me = Browser(app)
+        answers = []
+        for path, email, password, expected in (
+            ("signup", "log@x.in", "Hunter-2", 422),
+            ("signup", "log@x.in", "hunter-hunter-hunter", 422),
+            ("signup", "log@x.in", "Hunter2222222!", 422),
+            ("signup", "not an email", "Mango-Hunter-42", 422),
+            ("signup", "log@x.in", "Mango-Hunter-42", 201),
+            ("login", "log@x.in", "Mango-Hunter-43", 401),
+            ("login", "log@x.in", "Mango-Hunter-42", 200),
+        ):
+            status, body = await me.send(
+                "POST", f"/auth/{path}", {"email": email, "password": password}
+            )
+            assert status == expected, password
+            answers.append(json.dumps(body))
+        return "".join(answers)
+
+    configure_logging("debug")
+    answers = with_app(monkeypatch, work)
+    output = capsys.readouterr()
+    logged = output.out + output.err
+    assert logged.count('"event": "request"') == 7
+    assert "hunter" not in (answers + logged).lower()

@@ -6,7 +6,19 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from tests.helpers import rolled_back
-from tests.test_schema import ALICE, BOB, DISH, GROUP, HOST, insert_valid, names, uid
+from tests.test_schema import (
+    ALICE,
+    BOB,
+    CART,
+    DISH,
+    GROUP,
+    HOST,
+    ORDER,
+    SPOT,
+    insert_valid,
+    names,
+    uid,
+)
 
 pytestmark = pytest.mark.usefixtures("migrated")
 
@@ -143,3 +155,75 @@ def test_host_can_edit_and_remove_a_guest_item() -> None:
         return edited.rowcount, removed.rowcount
 
     assert rolled_back(work) == (1, 1)
+
+
+def test_a_user_cannot_change_or_remove_the_rows_of_another() -> None:
+    # Order events can only be added, whoever owns them.
+    tables = sorted(PROTECTED - {"order_events"})
+
+    async def touched(conn: AsyncConnection, verb: str) -> set[str]:
+        found = set()
+        for table in tables:
+            key = "user_id" if table == "profiles" else "id"
+            change = (
+                f"UPDATE {table} SET {key} = {key}" if verb == "UPDATE" else f"DELETE FROM {table}"
+            )
+            if (await conn.exec_driver_sql(change)).rowcount:
+                found.add(table)
+        return found
+
+    async def work(conn: AsyncConnection) -> None:
+        await prepare(conn)
+        await become(conn, user=BOB)
+        assert await touched(conn, "UPDATE") == set()
+        assert await touched(conn, "DELETE") == set()
+        # The same statements work for the owner, and nothing was lost.
+        await become(conn, user=ALICE)
+        assert await touched(conn, "UPDATE") == set(tables)
+        assert await visible(conn, PROTECTED) == PROTECTED
+
+    rolled_back(work)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        f"INSERT INTO carts (user_id) VALUES ('{ALICE}')",
+        f"INSERT INTO cart_items (cart_id, dish_id, quantity) VALUES ('{CART}', '{DISH}', 1)",
+        "INSERT INTO confirmations (user_id, scope, cart_snapshot, expires_at) "
+        f"VALUES ('{ALICE}', 'solo', '{{}}', now() + interval '1 minute')",
+        "INSERT INTO order_items (order_id, dish_id, dish_name, quantity, price_paise_at_order) "
+        f"VALUES ('{ORDER}', '{DISH}', 'Noodles', 1, 1)",
+        f"INSERT INTO order_events (order_id, status) VALUES ('{ORDER}', 'CANCELLED')",
+        "INSERT INTO group_carts (host_user_id, restaurant_id, share_token_hash) "
+        f"VALUES ('{ALICE}', '{SPOT}', 's2')",
+        # Bob's own rows, handed to Alice.
+        f"UPDATE profiles SET user_id = '{ALICE}'",
+        f"UPDATE carts SET user_id = '{ALICE}'",
+        f"UPDATE cart_items SET cart_id = '{CART}'",
+    ],
+)
+def test_a_user_cannot_plant_a_row_on_another(statement: str) -> None:
+    async def work(conn: AsyncConnection) -> None:
+        await prepare(conn)
+        await become(conn, user=BOB)
+        mine = uid(61)
+        await conn.exec_driver_sql(f"INSERT INTO profiles (user_id, city) VALUES ('{BOB}', 'Goa')")
+        await conn.exec_driver_sql(f"INSERT INTO carts (id, user_id) VALUES ('{mine}', '{BOB}')")
+        await conn.exec_driver_sql(
+            f"INSERT INTO cart_items (cart_id, dish_id, quantity) VALUES ('{mine}', '{DISH}', 1)"
+        )
+        # With an order of his own too, or a rule that accepts anyone who has one would pass.
+        await conn.exec_driver_sql(
+            "INSERT INTO confirmations (id, user_id, scope, cart_snapshot, expires_at) "
+            f"VALUES ('{mine}', '{BOB}', 'solo', '{{}}', now() + interval '1 minute')"
+        )
+        await conn.exec_driver_sql(
+            "INSERT INTO orders (user_id, restaurant_id, status, total_paise, confirmation_id, "
+            f"delivery_address_enc, eta_minutes) VALUES ('{BOB}', '{SPOT}', 'PLACED', 1, "
+            f"'{mine}', 'x', 20)"
+        )
+        with pytest.raises(ProgrammingError, match="row-level security"):
+            await conn.exec_driver_sql(statement)
+
+    rolled_back(work)

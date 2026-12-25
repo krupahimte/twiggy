@@ -17,7 +17,7 @@ from twiggy_schemas import entities
 
 async def _open(session: AsyncSession, user_id: UUID) -> UUID:
     """Return the active cart, created if needed, and lock it until the transaction ends."""
-    # The update changes nothing, but it locks the row that was there already.
+    # The update locks a row that was there already, and the trigger sets its `updated_at`.
     stmt = (
         insert(models.Cart)
         .values(user_id=user_id)
@@ -86,7 +86,7 @@ class CartEdit:
             .where(models.Cart.id == after.id)
             .values(restaurant_id=after.restaurant_id)
         )
-        return await _state(self.session, after.id)
+        return after
 
 
 class CartRepo:

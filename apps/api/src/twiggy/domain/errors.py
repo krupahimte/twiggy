@@ -37,3 +37,9 @@ class WeakPasswordError(TwiggyError):
     code = ErrorCode.AUTH_WEAK_PASSWORD
     status = 422
     message = "This password is too easy to guess. Choose a less common one."
+
+
+class RedisUnavailableError(TwiggyError):
+    code = ErrorCode.UPSTREAM_REDIS_UNAVAILABLE
+    status = 502
+    message = "We can't reach part of our service right now. Try again in a minute."

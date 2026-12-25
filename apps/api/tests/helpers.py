@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from redis.asyncio import Redis
+from sqlalchemy import Executable, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message
@@ -42,6 +43,29 @@ def as_app[T](work: Callable[[Factory], Awaitable[T]]) -> T:
             await engine.dispose()
 
     return asyncio.run(go())
+
+
+@asynccontextmanager
+async def holding(statement: Executable) -> AsyncIterator[AsyncConnection]:
+    """Lock rows as the table owner, so requests line up behind them in a known order.
+
+    They go on, first come first served, when the block ends.
+    """
+    engine = create_owner_engine()
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(statement)
+            yield conn
+    finally:
+        await engine.dispose()
+
+
+async def queued(conn: AsyncConnection, count: int) -> None:
+    """Wait until this many transactions are stuck behind a lock."""
+    stuck = text("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted")
+    async with asyncio.timeout(20):
+        while await conn.scalar(stuck) != count:
+            await asyncio.sleep(0.02)
 
 
 @asynccontextmanager

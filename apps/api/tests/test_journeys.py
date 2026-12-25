@@ -11,6 +11,9 @@ from seed.load_dataset import main as seed
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
+from tests.mcp_client import ERAS, assistant
+from tests.test_eval_tokens import SECRET
+from tests.test_mcp_tools import refused, use
 from tests.test_order_stream import watching
 from tests.test_token_routes import new_token, signed_in
 
@@ -157,5 +160,50 @@ def test_first_order_from_menu_to_door(monkeypatch: pytest.MonkeyPatch) -> None:
         assert [(order["status"], order["restaurant"]["id"]) for order in history] == [
             ("DELIVERED", place["id"])
         ]
+
+    with_app(monkeypatch, work)
+
+
+@pytest.mark.parametrize("era", ERAS)
+def test_assistant_orders_a_dosa(monkeypatch: pytest.MonkeyPatch, era: str) -> None:
+    """Everything through the tools, from an empty cart to the door."""
+    monkeypatch.setenv("ORDER_STEP_SECONDS", "0.3")
+    wishes = {"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget_paise": 50000}
+
+    async def work(app: ASGIApp) -> None:
+        made = await Browser(app).send("POST", "/eval/tokens", wishes, X_Eval_Secret=SECRET)
+        async with assistant(app, made[1]["token"], era) as ai:
+            places = (await use(ai, "search_restaurants", city="Pune", search="dosa"))["items"]
+            dosa = None
+            for place in places:
+                menu = await use(
+                    ai,
+                    "get_menu",
+                    restaurant_id=place["id"],
+                    is_veg=True,
+                    allergens_exclude=["peanut"],
+                    limit=100,
+                )
+                dosa = next((d for d in menu["items"] if "dosa" in d["name"].lower()), None)
+                if dosa:
+                    break
+            assert dosa
+
+            cart = await use(ai, "add_to_cart", dish_id=dosa["id"], quantity=1)
+            cart = await use(ai, "update_cart_item", item_id=cart["items"][0]["id"], quantity=2)
+            assert cart == await use(ai, "view_cart")
+            shown = await use(ai, "preview_order", cart_id=cart["id"])
+            assert shown["total_paise"] == 2 * dosa["price_paise"]
+            order = await use(ai, "place_order", confirmation_id=shown["confirmation_id"])
+            assert order["status"] == "PLACED"
+            assert (await use(ai, "view_cart"))["items"] == []
+
+            async with asyncio.timeout(20):
+                while order["status"] != "DELIVERED":
+                    await asyncio.sleep(0.5)
+                    order = await use(ai, "track_order", order_id=order["id"])
+            assert len(order["timeline"]) == 5
+            late = await refused(ai, "cancel_order", order_id=order["id"])
+            assert late["code"] == "ORDER_NOT_CANCELLABLE"
 
     with_app(monkeypatch, work)

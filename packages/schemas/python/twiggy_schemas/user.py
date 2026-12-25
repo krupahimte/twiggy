@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, ConfigDict, EmailStr, Field, SecretStr
 from pydantic.json_schema import SkipJsonSchema
+from pydantic_core import PydanticCustomError
 
 from twiggy_schemas.common import (
     Allergen,
@@ -19,6 +20,15 @@ from twiggy_schemas.common import (
     Timestamp,
 )
 from twiggy_schemas.enums import VoiceChoice
+
+
+def _encodable(value: SecretStr) -> SecretStr:
+    # JSON can carry half of a character pair. Secret strings accept it, but hashing cannot.
+    try:
+        value.get_secret_value().encode()
+    except UnicodeEncodeError:
+        raise PydanticCustomError("string_unicode", "must be valid Unicode text") from None
+    return value
 
 
 def _strong(value: SecretStr) -> SecretStr:
@@ -36,7 +46,12 @@ def _strong(value: SecretStr) -> SecretStr:
 
 Email = Annotated[EmailStr, Field(max_length=320), AfterValidator(str.lower)]
 # The upper bound stops a huge password from tying up the hash function.
-NewPassword = Annotated[SecretStr, Field(min_length=12, max_length=128), AfterValidator(_strong)]
+NewPassword = Annotated[
+    SecretStr,
+    Field(min_length=12, max_length=128),
+    AfterValidator(_encodable),
+    AfterValidator(_strong),
+]
 
 
 class SignupRequest(Request):
@@ -52,7 +67,7 @@ class LoginRequest(Request):
     model_config = ConfigDict(hide_input_in_errors=True)
 
     email: Email
-    password: SecretStr = Field(min_length=1, max_length=128)
+    password: Annotated[SecretStr, Field(min_length=1, max_length=128), AfterValidator(_encodable)]
 
 
 class UserSummary(Model):

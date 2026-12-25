@@ -1,5 +1,6 @@
 """The shared models accept and reject what the API promises, and match the tables."""
 
+import json
 import re
 import types
 from datetime import datetime
@@ -182,3 +183,13 @@ def test_entity_reads_an_orm_row() -> None:
     user = entities.User.model_validate(row)
     assert user.id == UUID(ID)
     assert "hash=" not in repr(user)
+
+
+@pytest.mark.parametrize("model", [SignupRequest, LoginRequest])
+def test_password_with_broken_unicode_is_rejected(
+    model: type[SignupRequest] | type[LoginRequest],
+) -> None:
+    body = json.loads('{"email": "a@x.in", "password": "Mango-lassi-4\\ud800"}')
+    with pytest.raises(ValidationError) as caught:
+        model.model_validate(body)
+    assert [error["type"] for error in caught.value.errors()] == ["string_unicode"]

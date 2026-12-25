@@ -31,7 +31,8 @@ def async_url(raw: str) -> URL:
 
 def _engine(url: str) -> AsyncEngine:
     # Serverless Postgres closes idle connections, so check one before reusing it.
-    return create_async_engine(async_url(url), pool_pre_ping=True)
+    # Errors would otherwise quote the values in a query, such as an email, into the log.
+    return create_async_engine(async_url(url), pool_pre_ping=True, hide_parameters=True)
 
 
 def create_engine() -> AsyncEngine:

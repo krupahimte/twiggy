@@ -4,6 +4,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
 
 from tests.helpers import Factory, as_app
 from twiggy.db.models import Profile, User, uuid7
@@ -68,3 +69,17 @@ def test_an_error_undoes_the_transaction() -> None:
             return await session.scalar(select(Profile.city))
 
     assert as_app(work) == "pune"
+
+
+@pytest.mark.usefixtures("app_login")
+def test_query_errors_do_not_quote_the_values() -> None:
+    async def work(factory: Factory) -> str:
+        with pytest.raises(DBAPIError) as caught:
+            async with factory.begin() as session:
+                await session.execute(
+                    text("INSERT INTO users (email, nope) VALUES (:email, 1)"),
+                    {"email": "private@x.in"},
+                )
+        return str(caught.value)
+
+    assert "private@x.in" not in as_app(work)

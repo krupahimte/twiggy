@@ -1,6 +1,6 @@
 import pytest
 
-from twiggy.config import database_url
+from twiggy.config import database_url, migration_database_url
 from twiggy.db.models import uuid7
 from twiggy.db.session import async_url
 
@@ -16,6 +16,13 @@ def test_missing_database_url_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="DATABASE_URL is not set"):
         database_url()
+
+
+def test_migrations_never_fall_back_to_the_app_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://app@localhost/twiggy")
+    monkeypatch.delenv("MIGRATION_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="MIGRATION_DATABASE_URL is not set"):
+        migration_database_url()
 
 
 def test_uuid7_has_the_right_version_and_carries_the_time() -> None:

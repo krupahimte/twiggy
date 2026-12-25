@@ -35,14 +35,25 @@ CommaTuple = (NoDecode, BeforeValidator(_split), Field(min_length=1))
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 
 
-class DatabaseSettings(BaseSettings):
-    """Enough for migrations and the seed, which need no other keys."""
-
+class EnvSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_ignore_empty=True, extra="ignore", frozen=True, hide_input_in_errors=True
     )
 
+
+class DatabaseSettings(EnvSettings):
+    """The limited login, which row-level security applies to."""
+
     database_url: SecretStr
+
+
+class MigrationSettings(EnvSettings):
+    """The table owner's login, for migrations and the seed.
+
+    Kept out of `Settings`, so the API never holds a login that skips row-level security.
+    """
+
+    migration_database_url: SecretStr
 
 
 class Settings(DatabaseSettings):
@@ -122,3 +133,11 @@ def database_url() -> str:
         return DatabaseSettings().database_url.get_secret_value()
     except ValidationError as exc:
         raise RuntimeError("DATABASE_URL is not set") from exc
+
+
+def migration_database_url() -> str:
+    """Return MIGRATION_DATABASE_URL. Never falls back to the limited login."""
+    try:
+        return MigrationSettings().migration_database_url.get_secret_value()
+    except ValidationError as exc:
+        raise RuntimeError("MIGRATION_DATABASE_URL is not set") from exc

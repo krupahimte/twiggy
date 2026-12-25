@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from twiggy.config import Settings, database_url
+from twiggy.config import MigrationSettings, Settings, database_url
 
 EXAMPLE = Path(__file__).parents[3] / ".env.example"
 REQUIRED = {
@@ -107,7 +107,12 @@ def test_example_file_parses_and_lists_every_setting(monkeypatch: pytest.MonkeyP
     lines = EXAMPLE.read_text("utf-8").splitlines()
     names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
     backend = {name for name in names if not name.startswith("NEXT_PUBLIC_")}
-    assert backend == {name.upper() for name in Settings.model_fields}
+    known = Settings.model_fields.keys() | MigrationSettings.model_fields.keys()
+    assert backend == {name.upper() for name in known}
+
+
+def test_the_api_settings_do_not_hold_the_owner_login() -> None:
+    assert "migration_database_url" not in Settings.model_fields
 
 
 def test_database_url_needs_no_other_variable(monkeypatch: pytest.MonkeyPatch) -> None:

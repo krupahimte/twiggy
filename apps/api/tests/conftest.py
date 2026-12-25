@@ -37,7 +37,8 @@ def _database() -> Iterator[None]:
     try:
         with pytest.MonkeyPatch.context() as patch:
             url = make_url(SERVER).set(database=name)
-            patch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+            for variable in ("DATABASE_URL", "MIGRATION_DATABASE_URL"):
+                patch.setenv(variable, url.render_as_string(hide_password=False))
             yield
     finally:
         asyncio.run(_admin(f"DROP DATABASE {name} WITH (FORCE)"))

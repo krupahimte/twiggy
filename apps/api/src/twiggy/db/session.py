@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from twiggy.config import database_url
+from twiggy.config import database_url, migration_database_url
 
 
 def async_url(raw: str) -> URL:
@@ -25,9 +25,18 @@ def async_url(raw: str) -> URL:
     return url.set(query=query)
 
 
-def create_engine() -> AsyncEngine:
+def _engine(url: str) -> AsyncEngine:
     # Serverless Postgres closes idle connections, so check one before reusing it.
-    return create_async_engine(async_url(database_url()), pool_pre_ping=True)
+    return create_async_engine(async_url(url), pool_pre_ping=True)
+
+
+def create_engine() -> AsyncEngine:
+    return _engine(database_url())
+
+
+def create_owner_engine() -> AsyncEngine:
+    """Connect as the table owner, who skips row-level security. Never use it for a request."""
+    return _engine(migration_database_url())
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:

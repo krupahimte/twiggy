@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from twiggy.db.models import Base
-from twiggy.db.session import create_engine, create_session_factory
+from twiggy.db.session import create_owner_engine, create_session_factory
 from twiggy_schemas.common import Allergen
 
 DATASET = Path(__file__).parents[3] / "packages" / "dataset"
@@ -150,7 +150,7 @@ async def load(session: AsyncSession) -> tuple[int, int]:
 
 
 async def main() -> None:
-    engine = create_engine()
+    engine = create_owner_engine()
     try:
         async with create_session_factory(engine).begin() as session:
             restaurants, dishes = await load(session)

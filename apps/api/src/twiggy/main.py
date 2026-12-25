@@ -6,6 +6,7 @@ from opentelemetry import trace
 from twiggy.config import Settings
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
+from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 
 
@@ -24,6 +25,11 @@ def create_app() -> RequestIdMiddleware:
         openapi_url=None,
         # The built-in tracing records full URLs, and a group invite URL contains the share token.
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
+    )
+    app.add_middleware(
+        CookieMiddleware,
+        secret=settings.session_secret,
+        secure=settings.twiggy_env != "local",
     )
     # Wrapped from outside: middleware added to the app does not see its 500 responses.
     return RequestIdMiddleware(app)

@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message
 
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_owner_engine, create_session_factory
@@ -50,3 +52,27 @@ async def open_redis(url: str = REDIS_URL) -> AsyncIterator[Redis]:
         yield redis
     finally:
         await redis.aclose()
+
+
+async def call(
+    app: ASGIApp, method: str, path: str, headers: dict[str, str] | None = None, body: bytes = b""
+) -> tuple[int, Headers, bytes]:
+    """Send one request straight to an app and return the status, headers and body."""
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "http",
+        "method": method,
+        "path": path,
+        "query_string": b"",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+    }
+    await app(scope, receive, send)
+    content = b"".join(m.get("body", b"") for m in sent[1:])
+    return sent[0]["status"], Headers(raw=sent[0]["headers"]), content

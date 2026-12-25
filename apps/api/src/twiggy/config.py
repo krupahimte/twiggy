@@ -31,6 +31,10 @@ def _lower(value: object) -> object:
 
 # An exact origin: no wildcard, path or trailing slash, because browsers compare it literally.
 Origin = Annotated[str, StringConstraints(pattern=re.compile(r"^https?://[^/\s*]+$"))]
+# At least three labels, so a whole shared host such as .vercel.app cannot be allowed.
+OriginSuffix = Annotated[
+    str, StringConstraints(pattern=re.compile(r"^[.-][a-z0-9-]+(\.[a-z0-9-]+){2,}$"))
+]
 CommaTuple = (NoDecode, BeforeValidator(_split), Field(min_length=1))
 LogLevel = Literal["debug", "info", "warning", "error", "critical"]
 
@@ -66,6 +70,7 @@ class Settings(DatabaseSettings):
     twiggy_field_key: SecretStr
     eval_service_secret: SecretStr
     allowed_origins: Annotated[tuple[Origin, ...], *CommaTuple]
+    preview_origin_suffix: OriginSuffix | None = None
 
     gemini_api_key: SecretStr
     groq_api_key: SecretStr
@@ -106,6 +111,13 @@ class Settings(DatabaseSettings):
     def _check_otlp_headers(self) -> Self:
         if not all(name and value for name, value in self.otlp_headers().items()):
             raise ValueError("OTEL_EXPORTER_OTLP_HEADERS must look like name=value,name=value")
+        return self
+
+    @model_validator(mode="after")
+    def _check_preview_suffix(self) -> Self:
+        # Anyone can register a name with this ending on a shared host, so never in production.
+        if self.preview_origin_suffix and self.twiggy_env != "preview":
+            raise ValueError("PREVIEW_ORIGIN_SUFFIX is only allowed with TWIGGY_ENV=preview")
         return self
 
     @model_validator(mode="after")

@@ -91,6 +91,28 @@ def test_bad_value_is_rejected(monkeypatch: pytest.MonkeyPatch, name: str, value
         Settings()
 
 
+@pytest.mark.parametrize("stage", ["local", "production"])
+def test_preview_suffix_is_refused_outside_preview(
+    monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    monkeypatch.setenv("PREVIEW_ORIGIN_SUFFIX", "-myteam.vercel.app")
+    monkeypatch.setenv("TWIGGY_ENV", "preview")
+    assert Settings().preview_origin_suffix == "-myteam.vercel.app"
+    monkeypatch.setenv("TWIGGY_ENV", stage)
+    with pytest.raises(ValidationError, match="PREVIEW_ORIGIN_SUFFIX"):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    "suffix", [".vercel.app", "vercel.app", "-myteam", "*.vercel.app", "-a.vercel.app/x", ".app"]
+)
+def test_loose_preview_suffix_is_refused(monkeypatch: pytest.MonkeyPatch, suffix: str) -> None:
+    monkeypatch.setenv("TWIGGY_ENV", "preview")
+    monkeypatch.setenv("PREVIEW_ORIGIN_SUFFIX", suffix)
+    with pytest.raises(ValidationError, match="preview_origin_suffix"):
+        Settings()
+
+
 def test_secrets_are_hidden_when_printed() -> None:
     shown = repr(Settings())
     for name in ("SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET"):

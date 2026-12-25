@@ -92,6 +92,18 @@ class ProfileIncompleteError(TwiggyError):
         super().__init__({"fields": [{"field": name, "code": self.code} for name in missing]})
 
 
+class RestaurantNotFoundError(TwiggyError):
+    code = ErrorCode.NOT_FOUND
+    status = 404
+    message = "We can't find this restaurant."
+
+
+class DishNotFoundError(TwiggyError):
+    code = ErrorCode.NOT_FOUND
+    status = 404
+    message = "We can't find this dish."
+
+
 class InvalidCursorError(TwiggyError):
     code = ErrorCode.VALIDATION_OUT_OF_RANGE
     status = 422

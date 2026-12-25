@@ -1,4 +1,4 @@
-"""Finding restaurants."""
+"""Finding restaurants and dishes."""
 
 from uuid import UUID
 
@@ -11,9 +11,17 @@ from twiggy.domain.catalog import (
     distance_km,
     eta_minutes,
 )
+from twiggy.domain.errors import DishNotFoundError, RestaurantNotFoundError
+from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
-from twiggy_schemas.catalog import RestaurantQuery, RestaurantSummary
+from twiggy_schemas.catalog import (
+    DishResponse,
+    MenuQuery,
+    RestaurantDetail,
+    RestaurantQuery,
+    RestaurantSummary,
+)
 
 
 def _eta(match: RestaurantMatch, home: Point | None) -> int | None:
@@ -32,8 +40,11 @@ def _summary(match: RestaurantMatch, eta: int | None, described: bool) -> Restau
 
 
 class CatalogService:
-    def __init__(self, restaurants: RestaurantRepo, profiles: ProfileRepo) -> None:
+    def __init__(
+        self, restaurants: RestaurantRepo, dishes: DishRepo, profiles: ProfileRepo
+    ) -> None:
         self.restaurants = restaurants
+        self.dishes = dishes
         self.profiles = profiles
 
     async def search(
@@ -57,6 +68,30 @@ class CatalogService:
             # Some were too far away, so read on until the page is full or nothing is left.
             after = Position.of(batch[-1].restaurant)
         return cut(found, query.limit)
+
+    async def restaurant(self, user_id: UUID, restaurant_id: UUID) -> RestaurantDetail:
+        match = await self.restaurants.get(restaurant_id)
+        if match is None:
+            raise RestaurantNotFoundError
+        return RestaurantDetail(
+            **match.restaurant.model_dump(exclude={"meta"}),
+            eta_minutes=_eta(match, await self._home(user_id)),
+        )
+
+    async def menu(
+        self, restaurant_id: UUID, query: MenuQuery, after: Position | None
+    ) -> Slice[DishResponse]:
+        """List what can be ordered, also while the restaurant is closed."""
+        dishes = await self.dishes.menu(restaurant_id, query, after, query.limit + 1)
+        if not dishes and await self.restaurants.get(restaurant_id) is None:
+            raise RestaurantNotFoundError
+        return cut([DishResponse.model_validate(dish) for dish in dishes], query.limit)
+
+    async def dish(self, dish_id: UUID) -> DishResponse:
+        dish = await self.dishes.get(dish_id)
+        if dish is None:
+            raise DishNotFoundError
+        return DishResponse.model_validate(dish)
 
     async def _home(self, user_id: UUID) -> Point | None:
         profile = await self.profiles.get(user_id)

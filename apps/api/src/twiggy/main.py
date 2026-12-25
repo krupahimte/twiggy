@@ -9,6 +9,7 @@ from opentelemetry import trace
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
+from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
@@ -27,7 +28,7 @@ from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth, me, restaurants, tokens
+from twiggy.transport.rest import auth, dishes, me, restaurants, tokens
 
 
 def create_app() -> RequestIdMiddleware:
@@ -66,7 +67,7 @@ def create_app() -> RequestIdMiddleware:
     app.state.auth_service = AuthService(users, SessionRepo(redis))
     profiles = ProfileRepo(factory, settings.twiggy_field_key)
     app.state.profile_service = ProfileService(users, profiles)
-    app.state.catalog_service = CatalogService(RestaurantRepo(factory), profiles)
+    app.state.catalog_service = CatalogService(RestaurantRepo(factory), DishRepo(factory), profiles)
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
@@ -77,6 +78,7 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(me.router)
     api.include_router(tokens.router)
     api.include_router(restaurants.router)
+    api.include_router(dishes.router)
     app.include_router(api)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)

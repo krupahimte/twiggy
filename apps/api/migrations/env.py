@@ -6,6 +6,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import Connection
 
+from twiggy.db.models import Base
 from twiggy.db.session import create_engine
 
 if context.config.config_file_name:
@@ -13,7 +14,7 @@ if context.config.config_file_name:
 
 
 def run(connection: Connection) -> None:
-    context.configure(connection=connection)
+    context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
 

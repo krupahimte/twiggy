@@ -16,8 +16,6 @@ from twiggy.db.session import create_engine, create_session_factory
 DATASET = Path(__file__).parents[3] / "packages" / "dataset"
 # Changing this value changes every catalog ID.
 NAMESPACE = UUID("5b0a2f0e-6c43-4f0e-9a55-3d1c8e7b9f21")
-# The source rates spice 0-5 and the schema stores 0-3.
-SPICE = (0, 1, 1, 2, 3, 3)
 
 
 class SourceRestaurant(TypedDict):
@@ -83,7 +81,7 @@ def dish_row(src: SourceDish, cuisine: str) -> dict[str, object]:
         "is_jain": src["jain_friendly"],
         # Like is_jain, this means "suitable for", so vegetarian dishes count too.
         "is_eggetarian": src["veg_type"] in ("veg", "egg"),
-        "spice_level": SPICE[src["spice_level"]],
+        "spice_level": src["spice_level"],
         "allergens": [a.lower() for a in src["allergens"]],
         "price_paise": src["price"] * 100,
         "prep_time_min": src["prep_minutes"],

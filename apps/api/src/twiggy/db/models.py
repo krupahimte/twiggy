@@ -200,7 +200,7 @@ class Dish(Base):
     __tablename__ = "dishes"
     __table_args__ = (
         CheckConstraint("price_paise >= 0", name="dishes_price"),
-        CheckConstraint("spice_level BETWEEN 0 AND 3", name="dishes_spice_level"),
+        CheckConstraint("spice_level BETWEEN 0 AND 5", name="dishes_spice_level"),
         CheckConstraint("prep_time_min BETWEEN 0 AND 240", name="dishes_prep_time"),
         CheckConstraint("rating BETWEEN 0 AND 5", name="dishes_rating"),
         CheckConstraint("NOT (is_jain AND NOT is_veg)", name="dishes_jain_is_veg"),

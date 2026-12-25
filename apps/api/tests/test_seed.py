@@ -53,7 +53,6 @@ def test_dish_fields_are_converted() -> None:
             "FROM dishes"
         )
     }
-    spice = {0: 0, 1: 1, 2: 1, 3: 2, 4: 3, 5: 3}
 
     for sid, dish in source.items():
         assert stored[catalog_id(sid)] == (
@@ -61,6 +60,6 @@ def test_dish_fields_are_converted() -> None:
             dish["veg_type"] == "veg",
             dish["jain_friendly"],
             dish["veg_type"] != "nonveg",
-            spice[dish["spice_level"]],
+            dish["spice_level"],
             dish["allergens"],
         )

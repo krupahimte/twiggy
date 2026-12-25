@@ -1,7 +1,8 @@
-"""What a person does from start to finish, as far as it is built: up to choosing a dish."""
+"""What a person does from start to finish, on the real dataset."""
 
 import asyncio
 import json
+from typing import Any
 from urllib.parse import urlencode
 
 import pytest
@@ -10,6 +11,7 @@ from seed.load_dataset import main as seed
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
+from tests.test_order_stream import watching
 from tests.test_token_routes import new_token, signed_in
 
 pytestmark = pytest.mark.usefixtures("seeded", "app_login")
@@ -113,5 +115,47 @@ def test_instructions_hidden_in_descriptions_stay_out_of_search_results(
             assert not any("description" in item for item in page["items"])
             assert not any(mark in str(page) for mark in marks)
         assert hostile.keys() <= seen
+
+    with_app(monkeypatch, work)
+
+
+def test_first_order_from_menu_to_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pick a dish, preview, confirm on two devices at once, and watch it arrive."""
+    monkeypatch.setenv("ORDER_STEP_SECONDS", "0.3")
+
+    async def work(app: ASGIApp) -> None:
+        me, _ = await signed_in(app, "hungry")
+        wishes = {
+            "city": "Pune",
+            "diet": "veg",
+            "allergens": ["peanut"],
+            "address": "12 Rose Lane, Pune",
+        }
+        assert (await me.send("PATCH", "/me/profile", wishes))[0] == 200
+        place = (await me.send("GET", "/restaurants?city=Pune"))[1]["items"][0]
+        path = f"/restaurants/{place['id']}/menu?is_veg=true&allergens_exclude=peanut"
+        dish = (await me.send("GET", path))[1]["items"][0]
+        body = {"dish_id": dish["id"], "quantity": 2}
+        assert (await me.send("POST", "/cart/items", body))[0] == 201
+
+        shown = (await me.send("POST", "/orders/preview"))[1]
+        assert shown["total_paise"] == 2 * dish["price_paise"]
+        confirm = {"confirmation_id": shown["confirmation_id"]}
+
+        async def yes(key: str) -> tuple[int, Any]:
+            return await me.send("POST", "/orders/place", confirm, X_Idempotency_Key=key)
+
+        answers = await asyncio.gather(yes("phone"), yes("laptop"), yes("phone"), yes("laptop"))
+        orders = {answer["id"] for status, answer in answers if status == 201}
+        codes = {answer["error"]["code"] for status, answer in answers if status != 201}
+        assert (len(orders), codes) == (1, {"CONFIRMATION_CONSUMED"})
+
+        async with watching(me, orders.pop()) as stream:
+            events = await stream.rest()
+        assert [event["event"] for event in events][-1] == "delivered"
+        history = (await me.send("GET", "/orders"))[1]["items"]
+        assert [(order["status"], order["restaurant"]["id"]) for order in history] == [
+            ("DELIVERED", place["id"])
+        ]
 
     with_app(monkeypatch, work)

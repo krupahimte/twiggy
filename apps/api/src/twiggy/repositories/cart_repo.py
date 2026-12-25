@@ -37,6 +37,19 @@ async def _state(session: AsyncSession, cart_id: UUID) -> CartState:
     return CartState(id=cart_id, updated_at=changed.scalar_one(), lines=lines)
 
 
+async def lock_active(session: AsyncSession, user_id: UUID) -> "CartEdit | None":
+    """Lock the active cart without changing it, or return None if there is none."""
+    stmt = (
+        select(models.Cart.id)
+        .where(models.Cart.user_id == user_id, models.Cart.status == "active")
+        .with_for_update()
+    )
+    cart_id = await session.scalar(stmt)
+    if cart_id is None:
+        return None
+    return CartEdit(session, user_id, await _state(session, cart_id))
+
+
 class CartEdit:
     """One change to a locked cart. What it reads stays true until the change is saved."""
 
@@ -69,6 +82,16 @@ class CartEdit:
         )
         row = (await self.session.execute(stmt)).one_or_none()
         return None if row is None else Offer(entities.Dish.model_validate(row[0]), row[1])
+
+    async def offers(self) -> list[Offer]:
+        """Read every dish in the cart as it is right now."""
+        stmt = (
+            select(models.Dish, models.Restaurant.is_open)
+            .join(models.Restaurant, models.Restaurant.id == models.Dish.restaurant_id)
+            .where(models.Dish.id.in_([line.dish_id for line in self.before.lines]))
+        )
+        rows = await self.session.execute(stmt)
+        return [Offer(entities.Dish.model_validate(dish), is_open) for dish, is_open in rows]
 
     async def put(self, approved: ApprovedItem) -> CartState:
         await self.items.put(self.before.id, approved)

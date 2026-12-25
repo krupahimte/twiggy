@@ -100,6 +100,15 @@ class Guard:
             raise block
         return ApprovedItem(offer.dish.id, offer.dish.restaurant_id, quantity)
 
+    def whole_cart(self, eater: Eater | None, offers: Iterable[Offer], cart: CartState) -> None:
+        """Check every dish again, because the profile or the dish may have changed since."""
+        blocks = [block for offer in offers if (block := find_block(eater, offer, cart))]
+        for block in blocks:
+            if isinstance(block, AllergenBlockError | DietBlockError):
+                raise block
+        if blocks:
+            raise blocks[0]
+
     def removal(self, item_ids: Iterable[UUID]) -> ApprovedRemoval:
         """Always approved: taking food out must work, above all when it became unsafe."""
         return ApprovedRemoval(tuple(item_ids))

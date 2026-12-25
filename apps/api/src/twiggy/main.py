@@ -10,6 +10,8 @@ from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
 from twiggy.repositories.cart_repo import CartRepo
+from twiggy.repositories.checkout_repo import CheckoutRepo
+from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
 from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
@@ -22,6 +24,7 @@ from twiggy.repositories.user_repo import UserRepo
 from twiggy.services.auth_service import AuthService
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
+from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
@@ -33,7 +36,7 @@ from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth, cart, dishes, me, restaurants, tokens
+from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
 
 
 def create_app() -> RequestIdMiddleware:
@@ -75,8 +78,10 @@ def create_app() -> RequestIdMiddleware:
     app.state.catalog_service = CatalogService(
         RestaurantRepo(factory), DishRepo(factory), MenuCacheRepo(redis), profiles
     )
-    app.state.cart_service = CartService(
-        CartRepo(factory), GuardrailService(GuardrailLogRepo(factory))
+    guardrail = GuardrailService(GuardrailLogRepo(factory))
+    app.state.cart_service = CartService(CartRepo(factory), guardrail)
+    app.state.confirmation_service = ConfirmationService(
+        CheckoutRepo(factory), ConfirmationTicketRepo(redis), guardrail
     )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
@@ -90,6 +95,7 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(restaurants.router)
     api.include_router(dishes.router)
     api.include_router(cart.router)
+    api.include_router(orders.router)
     app.include_router(api)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)

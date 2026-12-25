@@ -105,6 +105,29 @@ class DishNotFoundError(TwiggyError):
     message = "We can't find this dish."
 
 
+class CartEmptyError(TwiggyError):
+    code = ErrorCode.CART_EMPTY
+    status = 409
+    message = "Your cart is empty."
+
+
+class CartNotFoundError(TwiggyError):
+    """The same for someone else's cart, so nobody learns that it exists."""
+
+    code = ErrorCode.NOT_FOUND
+    status = 404
+    message = "This isn't your current cart."
+
+
+class AddressRequiredError(TwiggyError):
+    code = ErrorCode.VALIDATION_FIELD_REQUIRED
+    status = 400
+    message = "Add a delivery address to your profile first."
+
+    def __init__(self) -> None:
+        super().__init__({"fields": [{"field": "address", "code": self.code}]})
+
+
 class CartItemNotFoundError(TwiggyError):
     """The same for an item in someone else's cart, so nobody learns that it exists."""
 

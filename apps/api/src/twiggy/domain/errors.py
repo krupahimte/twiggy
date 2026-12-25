@@ -39,6 +39,18 @@ class WeakPasswordError(TwiggyError):
     message = "This password is too easy to guess. Choose a less common one."
 
 
+class TokenMissingError(TwiggyError):
+    code = ErrorCode.AUTH_TOKEN_MISSING
+    status = 401
+    message = "Sign in to continue."
+
+
+class TokenInvalidError(TwiggyError):
+    code = ErrorCode.AUTH_TOKEN_INVALID
+    status = 401
+    message = "This access token isn't valid."
+
+
 class SessionExpiredError(TwiggyError):
     code = ErrorCode.AUTH_SESSION_EXPIRED
     status = 401

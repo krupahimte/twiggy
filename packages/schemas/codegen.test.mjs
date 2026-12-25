@@ -79,3 +79,13 @@ test("allergens that were not shared stay null", () => {
   const { allergens } = generated.GroupParticipantResponseSchema.shape;
   assert.equal(allergens.parse(null), null);
 });
+
+test("a user without a profile has null, never a missing field", () => {
+  const user = {
+    id: "01890a5d-ac96-774b-bcce-b302099a8057",
+    email: "a@b.com",
+    created_at: "2026-12-25T13:30:00Z",
+  };
+  assert.equal(generated.MeResponseSchema.parse({ ...user, profile: null }).profile, null);
+  assert.ok(!generated.MeResponseSchema.safeParse(user).success);
+});

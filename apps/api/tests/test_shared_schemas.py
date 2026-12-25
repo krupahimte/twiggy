@@ -19,7 +19,7 @@ from twiggy_schemas.common import Allergen, Diet, PageQuery, Request, Timestamp
 from twiggy_schemas.export import openapi
 from twiggy_schemas.group import GroupCreateRequest, GroupItemPatchRequest, GroupJoinRequest
 from twiggy_schemas.order import OrderPlaceRequest
-from twiggy_schemas.user import LoginRequest, ProfilePatchRequest, SignupRequest
+from twiggy_schemas.user import LoginRequest, MeResponse, ProfilePatchRequest, SignupRequest
 
 ID = "01890a5d-ac96-774b-bcce-b302099a8057"
 PASSWORD = "Correct-Horse-9"
@@ -85,6 +85,13 @@ def test_weak_password_is_rejected_without_showing_it(password: str) -> None:
 
 def test_login_does_not_judge_password_strength() -> None:
     LoginRequest.model_validate({"email": "a@gmail.com", "password": "x"})
+
+
+def test_profile_is_null_until_onboarding_and_always_present() -> None:
+    user = {"id": ID, "email": "a@b.com", "created_at": "2026-12-25T13:30:00Z"}
+    me = MeResponse.model_validate(user | {"profile": None})
+    assert me.model_dump(mode="json") == user | {"profile": None}
+    rejects(MeResponse, user)
 
 
 def test_patch_keeps_only_what_was_sent() -> None:

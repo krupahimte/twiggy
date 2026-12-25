@@ -1,5 +1,7 @@
 """Accounts. The table has no row-level security, because login runs before the user is known."""
 
+from uuid import UUID
+
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -18,6 +20,15 @@ class UserRepo:
         """Find a live account. The column ignores case."""
         stmt = select(models.User).where(
             models.User.email == email, models.User.deleted_at.is_(None)
+        )
+        async with self.factory.begin() as session:
+            row = await session.scalar(stmt)
+        return None if row is None else User.model_validate(row)
+
+    async def by_id(self, user_id: UUID) -> User | None:
+        """Find a live account."""
+        stmt = select(models.User).where(
+            models.User.id == user_id, models.User.deleted_at.is_(None)
         )
         async with self.factory.begin() as session:
             row = await session.scalar(stmt)

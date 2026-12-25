@@ -9,16 +9,18 @@ from opentelemetry import trace
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
+from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.session_repo import SessionRepo
 from twiggy.repositories.user_repo import UserRepo
 from twiggy.services.auth_service import AuthService
+from twiggy.services.profile_service import ProfileService
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth
+from twiggy.transport.rest import auth, me
 
 
 def create_app() -> RequestIdMiddleware:
@@ -50,14 +52,16 @@ def create_app() -> RequestIdMiddleware:
         # The built-in tracing records full URLs, and a group invite URL contains the share token.
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
-    app.state.auth_service = AuthService(
-        UserRepo(create_session_factory(engine)), SessionRepo(redis)
-    )
+    factory = create_session_factory(engine)
+    users = UserRepo(factory)
+    app.state.auth_service = AuthService(users, SessionRepo(redis))
+    app.state.profile_service = ProfileService(users, ProfileRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
     )
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(guard)])
     api.include_router(auth.router)
+    api.include_router(me.router)
     app.include_router(api)
     add_error_handlers(app)
     app.add_middleware(

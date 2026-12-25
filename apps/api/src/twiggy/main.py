@@ -1,6 +1,5 @@
 """Build the API. Run it with: uvicorn twiggy.main:create_app --factory"""
 
-import structlog
 from fastapi import FastAPI
 from opentelemetry import trace
 
@@ -13,9 +12,11 @@ from twiggy.transport.request_id import RequestIdMiddleware
 def create_app() -> RequestIdMiddleware:
     settings = Settings()
     configure_logging(settings.log_level)
-    trace.set_tracer_provider(build_tracer_provider(settings.twiggy_env))
-    if settings.otel_exporter_otlp_endpoint:
-        structlog.get_logger(__name__).warning("trace_export_not_supported_yet")
+    trace.set_tracer_provider(
+        build_tracer_provider(
+            settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
+        )
+    )
     app = FastAPI(
         title="Twiggy",
         docs_url=None,

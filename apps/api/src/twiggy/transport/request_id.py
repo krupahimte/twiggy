@@ -46,11 +46,15 @@ class RequestIdMiddleware:
                 method,
                 kind=trace.SpanKind.SERVER,
                 attributes={"http.request.method": method, "twiggy.request_id": request_id},
+                # Exception text can hold user data, and spans leave this server. The log has it.
+                record_exception=False,
+                set_status_on_exception=False,
             ) as span,
         ):
             try:
                 await self.app(scope, receive, send_with_id)
-            except Exception:
+            except Exception as exc:
+                span.set_attribute("error.type", type(exc).__qualname__)
                 log.exception("request_failed")
                 raise
             finally:

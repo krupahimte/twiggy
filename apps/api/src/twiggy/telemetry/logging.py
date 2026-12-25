@@ -58,3 +58,5 @@ def configure_logging(level: str) -> None:
         logger.propagate = True
     # It logs full URLs, and a group invite URL contains the share token.
     logging.getLogger("uvicorn.access").disabled = True
+    # It logs a malformed exporter header in full, and that header holds an API key.
+    logging.getLogger("opentelemetry.util.re").disabled = True

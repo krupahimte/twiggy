@@ -82,6 +82,7 @@ def test_local_skips_only_the_length_check(monkeypatch: pytest.MonkeyPatch) -> N
         ("VOICE_CONFIRM_PHRASES", " , "),
         ("LLM_DAILY_WARN_RATIO", "80"),
         ("LOG_LEVEL", "loud"),
+        ("OTEL_EXPORTER_OTLP_ENDPOINT", "api.honeycomb.io"),
     ],
 )
 def test_bad_value_is_rejected(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
@@ -113,3 +114,19 @@ def test_database_url_needs_no_other_variable(monkeypatch: pytest.MonkeyPatch) -
     for name in REQUIRED.keys() - {"DATABASE_URL"}:
         monkeypatch.delenv(name)
     assert database_url() == REQUIRED["DATABASE_URL"]
+
+
+def test_exporter_headers_are_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert Settings().otlp_headers() == {}
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "X-Honeycomb-Team=a%20b=, other=1")
+    assert Settings().otlp_headers() == {"x-honeycomb-team": "a b=", "other": "1"}
+
+
+@pytest.mark.parametrize("value", ["just-the-api-key", "=just-the-api-key", "team="])
+def test_malformed_exporter_headers_are_rejected_unseen(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", value)
+    with pytest.raises(ValidationError, match="OTEL_EXPORTER_OTLP_HEADERS") as caught:
+        Settings()
+    assert "just-the-api-key" not in str(caught.value)

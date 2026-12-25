@@ -4,6 +4,7 @@ import base64
 import binascii
 import re
 from typing import Annotated, Literal, Self
+from urllib.parse import unquote
 
 from pydantic import (
     BeforeValidator,
@@ -16,10 +17,12 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
+def _parts(value: str) -> list[str]:
+    return [part for raw in value.split(",") if (part := raw.strip())]
+
+
 def _split(value: object) -> object:
-    if isinstance(value, str):
-        return [part for raw in value.split(",") if (part := raw.strip())]
-    return value
+    return _parts(value) if isinstance(value, str) else value
 
 
 def _lower(value: object) -> object:
@@ -78,9 +81,21 @@ class Settings(DatabaseSettings):
     group_max_participants: int = Field(default=10, ge=2, le=10)
     group_share_ttl_minutes: int = Field(default=90, ge=1)
 
-    otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_endpoint: Annotated[str, Field(pattern=r"^https?://\S+$")] | None = None
     otel_exporter_otlp_headers: SecretStr | None = None
     log_level: Annotated[LogLevel, BeforeValidator(_lower)] = "info"
+
+    def otlp_headers(self) -> dict[str, str]:
+        """Split `name=value,name=value`, where values may be percent-encoded."""
+        raw = self.otel_exporter_otlp_headers
+        pairs = [part.partition("=") for part in _parts(raw.get_secret_value())] if raw else []
+        return {name.strip().lower(): unquote(value).strip() for name, _, value in pairs}
+
+    @model_validator(mode="after")
+    def _check_otlp_headers(self) -> Self:
+        if not all(name and value for name, value in self.otlp_headers().items()):
+            raise ValueError("OTEL_EXPORTER_OTLP_HEADERS must look like name=value,name=value")
+        return self
 
     @model_validator(mode="after")
     def _check_secret_lengths(self) -> Self:

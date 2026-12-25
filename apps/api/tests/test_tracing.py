@@ -4,11 +4,14 @@ import os
 import subprocess
 import sys
 from collections.abc import MutableMapping
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from opentelemetry import trace
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -116,6 +119,37 @@ def test_real_app_never_prints_the_raw_url() -> None:
     assert "sharesecret" not in done.stdout + done.stderr
 
 
-def test_failed_request_marks_the_span() -> None:
+def test_failed_request_marks_the_span_without_the_message() -> None:
     span = request_span("/boom")
     assert span.status.status_code is trace.StatusCode.ERROR
+    assert span.attributes is not None
+    assert span.attributes["error.type"] == "RuntimeError"
+    assert "broken" not in span.to_json()
+
+
+def test_spans_are_sent_to_the_endpoint_with_its_headers() -> None:
+    received: list[tuple[str, str | None, bytes]] = []
+
+    class Collector(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            received.append((self.path, self.headers["x-honeycomb-team"], body))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None: ...
+
+    with HTTPServer(("127.0.0.1", 0), Collector) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        provider = build_tracer_provider(
+            "production", f"http://127.0.0.1:{server.server_port}/", {"x-honeycomb-team": "key"}
+        )
+        with provider.get_tracer("test").start_as_current_span("sent"):
+            pass
+        provider.shutdown()
+        server.shutdown()
+
+    ((path, key, body),) = received
+    assert (path, key) == ("/v1/traces", "key")
+    (sent,) = ExportTraceServiceRequest.FromString(body).resource_spans
+    assert sent.scope_spans[0].spans[0].name == "sent"

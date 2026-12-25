@@ -44,8 +44,9 @@ INSERT INTO group_carts (id, host_user_id, restaurant_id, share_token_hash) VALU
 INSERT INTO group_participants (id, group_cart_id, user_id, diet, is_host) VALUES ('{HOST}', '{GROUP}', '{ALICE}', 'veg', true);
 INSERT INTO group_cart_items (group_cart_id, participant_id, dish_id, quantity) VALUES ('{GROUP}', '{HOST}', '{DISH}', 1);
 INSERT INTO voice_sessions (user_id, stt_provider, tts_provider) VALUES ('{ALICE}', 'web_speech', 'none');
-INSERT INTO guardrail_logs (request_id, tool, violation_type) VALUES ('r', 'add_to_cart', 'diet');
-INSERT INTO session_logs (session_id, turn_index, user_id, request_id, user_message) VALUES ('{uid(50)}', 0, '{ALICE}', 'r', 'hi');
+INSERT INTO guardrail_logs (request_id, tool, violation_type, payload) VALUES ('r', 'add_to_cart', 'diet', '{{}}');
+INSERT INTO session_logs (user_id, session_id, turn_index, user_message, system_prompt, tool_definitions, llm_model, llm_params, latency_ms, cost_usd)
+    VALUES ('{ALICE}', '{uid(50)}', 0, 'hi', 'p', '[]', 'gemini-2.0-flash', '{{}}', 5, 0);
 """  # noqa: E501
 
 BAD_ROWS = {
@@ -80,8 +81,7 @@ BAD_ROWS = {
     "voice_stt": "UPDATE voice_sessions SET stt_provider = 'whisper'",
     "voice_tts": "UPDATE voice_sessions SET tts_provider = 'other'",
     "voice_ended_reason": "UPDATE voice_sessions SET ended_reason = 'bored'",
-    "guardrail_logs_violation_type": "UPDATE guardrail_logs SET violation_type = 'other'",
-    "session_logs_turn_index": "UPDATE session_logs SET turn_index = -1",
+    "guardrail_logs_violation_type": "UPDATE guardrail_logs SET violation_type = 'spam'",
     "session_logs_source": "UPDATE session_logs SET source = 'sms'",
     "users_email_active_key": "INSERT INTO users (email, password_hash) VALUES ('A@X.IN', 'h')",
     "tokens_token_hash_key": (

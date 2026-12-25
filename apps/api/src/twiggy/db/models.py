@@ -356,6 +356,7 @@ class OrderEvent(Base):
     order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
     status: Mapped[str]
     at: Mapped[CreatedAt]
+    note: Mapped[str | None]
 
 
 class GroupCart(Base):
@@ -476,7 +477,7 @@ class VoiceSession(Base):
 class MemoryEmbedding(Base):
     __tablename__ = "memory_embeddings"
     __table_args__ = (
-        Index("memory_embeddings_user_idx", "user_id"),
+        Index("memory_embeddings_user_created_idx", "user_id", text("created_at DESC")),
         Index(
             "memory_embeddings_embedding_idx",
             "embedding",
@@ -498,26 +499,26 @@ class GuardrailLog(Base):
     __tablename__ = "guardrail_logs"
     __table_args__ = (
         CheckConstraint(
-            "violation_type IN ('allergen','diet','budget','injection','restaurant_closed',"
-            "'restaurant_mismatch','group_participant','voice_false_confirm')",
+            "violation_type IN ('allergen','diet','budget','closed_restaurant','injection',"
+            "'rate_limit','group_participant','voice_false_confirm','other')",
             name="guardrail_logs_violation_type",
         ),
         Index("guardrail_logs_user_created_idx", "user_id", text("created_at DESC")),
+        Index("guardrail_logs_violation_created_idx", "violation_type", text("created_at DESC")),
     )
 
     id: Mapped[Pk]
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     request_id: Mapped[str]
     tool: Mapped[str]
-    payload: Mapped[dict[str, Json]] = mapped_column(server_default="{}")
     violation_type: Mapped[str]
+    payload: Mapped[dict[str, Json]]
     created_at: Mapped[CreatedAt]
 
 
 class SessionLog(Base):
     __tablename__ = "session_logs"
     __table_args__ = (
-        CheckConstraint("turn_index >= 0", name="session_logs_turn_index"),
         CheckConstraint("source IN ('text','voice')", name="session_logs_source"),
         Index("session_logs_session_turn_idx", "session_id", "turn_index"),
         Index("session_logs_user_created_idx", "user_id", text("created_at DESC")),
@@ -526,16 +527,19 @@ class SessionLog(Base):
     )
 
     id: Mapped[Pk]
-    session_id: Mapped[UUID]
-    turn_index: Mapped[int]
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
-    request_id: Mapped[str]
+    session_id: Mapped[UUID]
+    turn_index: Mapped[Small]
     user_message: Mapped[str]
-    assistant_message: Mapped[str | None]
+    system_prompt: Mapped[str]
+    tool_definitions: Mapped[list[Json]]
+    llm_model: Mapped[str]
+    llm_provider: Mapped[str] = mapped_column(server_default="gemini-flash")
+    llm_params: Mapped[dict[str, Json]]
     tool_calls: Mapped[list[Json]] = mapped_column(server_default="[]")
-    llm_provider: Mapped[str | None]
-    latency_ms: Mapped[int | None]
-    created_at: Mapped[CreatedAt]
+    final_output: Mapped[str | None]
+    latency_ms: Mapped[int]
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6))
     source: Mapped[str] = mapped_column(server_default="text")
     voice_session_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("voice_sessions.id", ondelete="SET NULL")
@@ -546,3 +550,4 @@ class SessionLog(Base):
     participant_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("group_participants.id", ondelete="SET NULL")
     )
+    created_at: Mapped[CreatedAt]

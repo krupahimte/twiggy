@@ -12,7 +12,7 @@ from twiggy_schemas.common import Allergen, Diet
 from twiggy_schemas.entities import Dish
 
 HERE, THERE = UUID(int=1), UUID(int=2)
-ANYTHING = Eater(Diet.NONVEG, frozenset())
+ANYTHING = Eater(diet=Diet.NONVEG, allergens=frozenset())
 
 
 def dish(**changes: Any) -> Dish:
@@ -70,7 +70,7 @@ def test_diet_matrix(diet: Diet, allowed: set[tuple[bool, ...]]) -> None:
         is_veg, is_jain, is_eggetarian = kind
         food = dish(is_veg=is_veg, is_jain=is_jain, is_eggetarian=is_eggetarian)
         assert fits_diet(diet, food) == (kind in allowed), kind
-        block = find_block(Eater(diet, frozenset()), Offer(food, True), cart())
+        block = find_block(Eater(diet=diet, allergens=frozenset()), Offer(food, True), cart())
         assert (block is None) == (kind in allowed), kind
         if block:
             assert block.code == "GUARDRAIL_DIET"
@@ -93,7 +93,7 @@ def test_vegetarian_dish_suits_an_eggetarian_even_if_not_marked() -> None:
     ],
 )
 def test_allergens_in_common(mine: list[str], theirs: list[str], shared: list[str] | None) -> None:
-    eater = Eater(Diet.NONVEG, frozenset(Allergen(name) for name in mine))
+    eater = Eater(diet=Diet.NONVEG, allergens=frozenset(Allergen(name) for name in mine))
     block = find_block(eater, Offer(dish(allergens=theirs), True), cart())
     if shared is None:
         assert block is None
@@ -105,7 +105,9 @@ def test_allergens_in_common(mine: list[str], theirs: list[str], shared: list[st
 
 @pytest.mark.parametrize("allergen", Allergen)
 def test_a_dish_without_data_is_not_called_safe(allergen: Allergen) -> None:
-    block = find_block(Eater(Diet.NONVEG, frozenset({allergen})), Offer(dish(), True), cart())
+    block = find_block(
+        Eater(diet=Diet.NONVEG, allergens=frozenset({allergen})), Offer(dish(), True), cart()
+    )
     if allergen in UNRECORDED:
         assert block is not None
         assert block.code == "GUARDRAIL_ALLERGEN"
@@ -132,7 +134,7 @@ def test_the_other_rules(
 
 
 def test_what_could_hurt_someone_is_reported_first() -> None:
-    eater = Eater(Diet.VEG, frozenset({Allergen.PEANUT}))
+    eater = Eater(diet=Diet.VEG, allergens=frozenset({Allergen.PEANUT}))
     bad = {"is_veg": False, "is_jain": False, "is_available": False}
     codes = []
     for food, is_open, state in (

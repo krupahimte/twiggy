@@ -3,15 +3,18 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from pydantic import ConfigDict
+
 from twiggy_schemas.common import Allergen, Diet, Model, Timestamp
 from twiggy_schemas.entities import Dish
 
 MAX_QUANTITY = 50
 
 
-@dataclass(frozen=True)
-class Eater:
+class Eater(Model):
     """Whose rules apply."""
+
+    model_config = ConfigDict(frozen=True)
 
     diet: Diet
     allergens: frozenset[Allergen]

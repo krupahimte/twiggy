@@ -105,6 +105,23 @@ class DishNotFoundError(TwiggyError):
     message = "We can't find this dish."
 
 
+class CartItemNotFoundError(TwiggyError):
+    """The same for an item in someone else's cart, so nobody learns that it exists."""
+
+    code = ErrorCode.CART_ITEM_NOT_FOUND
+    status = 404
+    message = "This isn't in your cart."
+
+
+class QuantityTooHighError(TwiggyError):
+    code = ErrorCode.VALIDATION_OUT_OF_RANGE
+    status = 422
+    message = "You can order at most 50 of one dish."
+
+    def __init__(self) -> None:
+        super().__init__({"fields": [{"field": "quantity", "code": self.code}]})
+
+
 class GuardrailBlockError(TwiggyError):
     """A change the guardrail refused. Every one is written to the audit log."""
 

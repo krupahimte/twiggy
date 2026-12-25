@@ -1,4 +1,4 @@
-"""Row-level security, checked as a role that does not own the tables."""
+"""Row-level security, checked as the role the API connects as."""
 
 import pytest
 from sqlalchemy import text
@@ -20,7 +20,7 @@ GUEST = uid(60)
 
 
 async def become(conn: AsyncConnection, user: str = "", participant: str = "") -> None:
-    await conn.exec_driver_sql("SET LOCAL ROLE twiggy_rls_test")
+    await conn.exec_driver_sql("SET LOCAL ROLE app")
     await conn.execute(
         text(
             "SELECT set_config('app.user_id', :u, true), set_config('app.participant_id', :p, true)"
@@ -39,11 +39,6 @@ async def prepare(conn: AsyncConnection) -> None:
     await conn.exec_driver_sql(
         "INSERT INTO memory_embeddings (user_id, summary, embedding) "
         f"VALUES ('{ALICE}', 'usual', '[{vector}]')"
-    )
-    # The role disappears with the rolled-back transaction.
-    await conn.exec_driver_sql("CREATE ROLE twiggy_rls_test")
-    await conn.exec_driver_sql(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO twiggy_rls_test"
     )
 
 

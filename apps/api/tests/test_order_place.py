@@ -237,10 +237,13 @@ def test_cart_changed_after_the_preview(monkeypatch: pytest.MonkeyPatch) -> None
         second = await previewed(me)
         await owner(update(Dish).where(Dish.id == UUID(ids["idli"])).values(price_paise=5001))
         assert await refused(me, second) == (422, "CONFIRMATION_INVALID")
-        third = await previewed(me)
+        third, key = await previewed(me), uuid4().hex
         assert (await me.send("DELETE", "/cart"))[0] == 204
-        assert await refused(me, third) == (422, "CONFIRMATION_INVALID")
+        assert (await place(me, third, key))[0] == 422
         assert await orders_of(user_id) == 0
+        # Nothing was ordered with that key, so the next preview may use it.
+        await fill(me, ids["idli"])
+        assert (await place(me, await previewed(me), key))[0] == 201
 
     with_app(monkeypatch, work)
 

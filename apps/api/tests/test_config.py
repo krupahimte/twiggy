@@ -15,6 +15,7 @@ REQUIRED = {
     "SESSION_SECRET": base64.b64encode(b"s" * 64).decode(),
     "TWIGGY_FIELD_KEY": base64.b64encode(b"k" * 32).decode(),
     "EVAL_SERVICE_SECRET": "e" * 32,
+    "PROXY_SECRET": "p" * 32,
     "ALLOWED_ORIGINS": "https://a.example, https://b.example",
     "GEMINI_API_KEY": "gemini",
     "GROQ_API_KEY": "groq",
@@ -38,7 +39,7 @@ def test_reads_the_environment_and_applies_defaults() -> None:
     assert settings.log_level == "info"
 
 
-@pytest.mark.parametrize("name", REQUIRED)
+@pytest.mark.parametrize("name", [n for n in REQUIRED if n != "PROXY_SECRET"])
 @pytest.mark.parametrize("blank", [True, False])
 def test_missing_or_blank_required_variable_is_rejected(
     monkeypatch: pytest.MonkeyPatch, name: str, blank: bool
@@ -51,7 +52,9 @@ def test_missing_or_blank_required_variable_is_rejected(
         Settings()
 
 
-@pytest.mark.parametrize("name", ["SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET"])
+@pytest.mark.parametrize(
+    "name", ["SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET", "PROXY_SECRET"]
+)
 @pytest.mark.parametrize("stage", ["preview", "production"])
 def test_short_secret_is_rejected_when_deployed(
     monkeypatch: pytest.MonkeyPatch, stage: str, name: str
@@ -61,6 +64,14 @@ def test_short_secret_is_rejected_when_deployed(
     with pytest.raises(ValidationError, match=name) as caught:
         Settings()
     assert "dG9vLXNob3J0" not in str(caught.value)
+
+
+def test_proxy_secret_is_optional_only_locally(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PROXY_SECRET")
+    with pytest.raises(ValidationError, match="PROXY_SECRET"):
+        Settings()
+    monkeypatch.setenv("TWIGGY_ENV", "local")
+    assert Settings().proxy_secret is None
 
 
 def test_local_skips_only_the_length_check(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,7 +126,7 @@ def test_loose_preview_suffix_is_refused(monkeypatch: pytest.MonkeyPatch, suffix
 
 def test_secrets_are_hidden_when_printed() -> None:
     shown = repr(Settings())
-    for name in ("SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET"):
+    for name in ("SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET", "PROXY_SECRET"):
         assert REQUIRED[name] not in shown
     assert "db-password" not in shown
 

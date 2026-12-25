@@ -69,6 +69,8 @@ class Settings(DatabaseSettings):
     session_secret: SecretStr
     twiggy_field_key: SecretStr
     eval_service_secret: SecretStr
+    # Without it, every visitor behind the proxy would share one rate limit.
+    proxy_secret: SecretStr | None = None
     allowed_origins: Annotated[tuple[Origin, ...], *CommaTuple]
     preview_origin_suffix: OriginSuffix | None = None
 
@@ -134,6 +136,8 @@ class Settings(DatabaseSettings):
                 problems.append(f"{name.upper()} must be {size} bytes in base64")
         if len(self.eval_service_secret.get_secret_value()) < 32:
             problems.append("EVAL_SERVICE_SECRET must be at least 32 characters")
+        if self.proxy_secret is None or len(self.proxy_secret.get_secret_value()) < 32:
+            problems.append("PROXY_SECRET must be at least 32 characters")
         if problems:
             raise ValueError("; ".join(problems))
         return self

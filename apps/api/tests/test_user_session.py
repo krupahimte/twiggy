@@ -1,47 +1,13 @@
 """The per-request session, over a real login as the limited role."""
 
-import asyncio
-from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 import pytest
-from sqlalchemy import make_url, select, text, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy import select, text, update
 
-from twiggy.config import database_url
+from tests.helpers import Factory, as_app
 from twiggy.db.models import Profile, User, uuid7
-from twiggy.db.session import (
-    create_engine,
-    create_owner_engine,
-    create_session_factory,
-    user_session,
-)
-
-Factory = async_sessionmaker[AsyncSession]
-
-
-@pytest.fixture
-def app_login(migrated: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def allow() -> None:
-        engine = create_owner_engine()
-        async with engine.begin() as conn:
-            await conn.exec_driver_sql("ALTER ROLE app LOGIN")
-        await engine.dispose()
-
-    asyncio.run(allow())
-    url = make_url(database_url()).set(username="app")
-    monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
-
-
-def run[T](work: Callable[[Factory], Awaitable[T]]) -> T:
-    async def go() -> T:
-        engine = create_engine()
-        try:
-            return await work(create_session_factory(engine))
-        finally:
-            await engine.dispose()
-
-    return asyncio.run(go())
+from twiggy.db.session import user_session
 
 
 async def add_user(factory: Factory, city: str) -> UUID:
@@ -70,7 +36,7 @@ def test_a_user_cannot_read_or_change_the_profile_of_another() -> None:
             )
             return seen, len(changed.all()), role
 
-    assert run(work) == (["pune"], 0, "app")
+    assert as_app(work) == (["pune"], 0, "app")
 
 
 @pytest.mark.usefixtures("app_login")
@@ -87,7 +53,7 @@ def test_the_user_does_not_leak_into_the_next_transaction() -> None:
             return same, before, len((await session.scalars(select(Profile))).all())
 
     # The same connection both times, or this would prove nothing.
-    assert run(work) == (True, 1, 0)
+    assert as_app(work) == (True, 1, 0)
 
 
 @pytest.mark.usefixtures("app_login")
@@ -101,4 +67,4 @@ def test_an_error_undoes_the_transaction() -> None:
         async with user_session(factory, alice) as session:
             return await session.scalar(select(Profile.city))
 
-    assert run(work) == "pune"
+    assert as_app(work) == "pune"

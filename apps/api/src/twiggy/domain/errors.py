@@ -1,0 +1,31 @@
+"""Errors a caller can act on. The transport layer turns them into the error envelope."""
+
+from typing import ClassVar
+
+from pydantic import JsonValue
+
+from twiggy_schemas.errors import ErrorCode
+
+
+class TwiggyError(Exception):
+    """Base class. The message is shown to people, so it never holds what they typed."""
+
+    code: ClassVar[ErrorCode]
+    status: ClassVar[int]
+    message: ClassVar[str]
+
+    def __init__(self, details: dict[str, JsonValue] | None = None) -> None:
+        super().__init__(self.message)
+        self.details = details or {}
+
+
+class EmailTakenError(TwiggyError):
+    code = ErrorCode.AUTH_EMAIL_TAKEN
+    status = 409
+    message = "An account with this email already exists."
+
+
+class WeakPasswordError(TwiggyError):
+    code = ErrorCode.AUTH_WEAK_PASSWORD
+    status = 422
+    message = "This password is too easy to guess. Choose a less common one."

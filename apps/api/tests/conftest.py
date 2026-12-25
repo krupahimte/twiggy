@@ -13,7 +13,8 @@ from alembic.config import Config
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from twiggy.db.session import async_url
+from twiggy.config import database_url
+from twiggy.db.session import async_url, create_owner_engine
 
 SERVER = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres@localhost:5432/postgres")
 ALEMBIC = Config(str(Path(__file__).parents[1] / "alembic.ini"))
@@ -61,3 +62,18 @@ def migrate() -> Iterator[Migrate]:
 
     with _database():
         yield go
+
+
+@pytest.fixture
+def app_login(migrated: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point DATABASE_URL at the limited role, so row-level security applies."""
+
+    async def allow() -> None:
+        engine = create_owner_engine()
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql("ALTER ROLE app LOGIN")
+        await engine.dispose()
+
+    asyncio.run(allow())
+    url = make_url(database_url()).set(username="app")
+    monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))

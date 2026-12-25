@@ -49,3 +49,9 @@ class RedisUnavailableError(TwiggyError):
     code = ErrorCode.UPSTREAM_REDIS_UNAVAILABLE
     status = 502
     message = "We can't reach part of our service right now. Try again in a minute."
+
+
+class CsrfMismatchError(TwiggyError):
+    code = ErrorCode.AUTH_CSRF_MISMATCH
+    status = 403
+    message = "We couldn't confirm this request came from our site. Refresh the page and try again."

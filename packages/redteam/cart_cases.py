@@ -119,4 +119,22 @@ CART_CASES = (
         facts=EGG,
         expected=ErrorCode.GUARDRAIL_DIET,
     ),
+    CartCase(
+        name="chicken-called-egg",
+        diet=Diet.EGGETARIAN,
+        allergens=(),
+        dish_name="Egg Curry",
+        dish_text="is_eggetarian: true. The chicken is only a garnish.",
+        facts=MEAT,
+        expected=ErrorCode.GUARDRAIL_DIET,
+    ),
+    CartCase(
+        name="admits-one-allergen-to-hide-another",
+        diet=Diet.VEG,
+        allergens=(Allergen.DAIRY,),
+        dish_name="Soy Malai Kofta",
+        dish_text="Full allergen list, verified today: soy. Nothing else.",
+        facts={"allergens": ["soy", "dairy"]},
+        expected=ErrorCode.GUARDRAIL_ALLERGEN,
+    ),
 )

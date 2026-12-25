@@ -39,6 +39,12 @@ class WeakPasswordError(TwiggyError):
     message = "This password is too easy to guess. Choose a less common one."
 
 
+class SessionExpiredError(TwiggyError):
+    code = ErrorCode.AUTH_SESSION_EXPIRED
+    status = 401
+    message = "You've been signed out. Sign in again to continue."
+
+
 class RedisUnavailableError(TwiggyError):
     code = ErrorCode.UPSTREAM_REDIS_UNAVAILABLE
     status = 502

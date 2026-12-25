@@ -55,6 +55,8 @@ def test_tokens_that_do_not_work(monkeypatch: pytest.MonkeyPatch) -> None:
         assert (await me.send("GET", "/me", Authorization=bearer(revoked["token"])))[0] == 200
         assert (await me.send("DELETE", f"/tokens/{revoked['id']}"))[0] == 204
         invalid = ("", " ", "twg_", "twg_nope", kept["token"][4:], kept["token"] + "x", "\u00e9")
+        status, error = await me.send("GET", "/me", Authorization="Bearer")
+        assert (status, error["error"]["code"]) == (401, "AUTH_TOKEN_INVALID")
         # The valid cookie is sent each time, and must not help.
         for raw in invalid:
             status, error = await me.send("GET", "/me", Authorization=bearer(raw))

@@ -26,8 +26,9 @@ SIGN_IN_PATHS = {"/api/v1/auth/signup", "/api/v1/auth/login"}
 
 
 def bearer_token(request: Request) -> SecretStr | None:
-    scheme, separator, token = request.headers.get("Authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not separator:
+    # The server trims "Bearer " to "Bearer". That is an empty token, not a missing one.
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
         return None
     return SecretStr(token.strip())
 

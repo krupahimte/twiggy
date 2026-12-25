@@ -116,6 +116,28 @@ def test_pages_are_the_same_with_and_without_the_cache() -> None:
     with_catalog(work)
 
 
+@pytest.mark.parametrize(("dishes", "sizes"), [(100, [100]), (101, [100, 1]), (102, [100, 2])])
+def test_no_dish_is_lost_where_the_cached_part_ends(dishes: int, sizes: list[int]) -> None:
+    here = new_menu(dishes)
+
+    async def walk(catalog: CatalogService) -> list[list[UUID]]:
+        query, found = MenuQuery(limit=100), []
+        part = await catalog.menu(here, query, None)
+        found.append([item.id for item in part.items])
+        while part.next:
+            part = await catalog.menu(here, query, part.next)
+            found.append([item.id for item in part.items])
+        return found
+
+    async def work(catalog: CatalogService, redis: Redis) -> None:
+        cold, warm = await walk(catalog), await walk(catalog)
+        assert cold == warm
+        assert [len(part) for part in cold] == sizes
+        assert len({dish_id for part in cold for dish_id in part}) == dishes
+
+    with_catalog(work)
+
+
 def test_unreadable_entry_is_replaced() -> None:
     here = new_menu()
 

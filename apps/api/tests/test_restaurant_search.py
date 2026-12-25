@@ -19,6 +19,8 @@ from tests.catalog import dish, restaurant, store
 from tests.test_token_routes import new_token, signed_in
 from twiggy.db.models import Profile
 from twiggy.db.session import create_owner_engine
+from twiggy.domain.catalog import Position
+from twiggy.transport.rest._pagination import encode
 
 pytestmark = pytest.mark.usefixtures("seeded", "app_login")
 SOURCE = json.loads((DATASET / "restaurants.json").read_text(encoding="utf-8"))
@@ -121,6 +123,83 @@ def test_cursors_reach_every_restaurant_once_and_stop(monkeypatch: pytest.Monkey
     with_app(monkeypatch, work)
 
 
+def test_closed_restaurants_never_appear_unless_asked_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    town = f"Town {uuid4().hex}"
+    # Alternating by rating, so every page has closed ones to skip.
+    places = [
+        restaurant(
+            f"{'Shut' if n % 2 else 'Open'} {n}",
+            town,
+            is_open=n % 2 == 0,
+            rating=Decimal(50 - n) / 10,
+            lat=Decimal("12"),
+            lng=Decimal("77"),
+        )
+        for n in range(10)
+    ]
+    store(places, [dish(place["id"], "Paneer Tikka", prep_time_min=10) for place in places])
+    opened, shut = [f"Open {n}" for n in range(0, 10, 2)], [f"Shut {n}" for n in range(1, 10, 2)]
+
+    async def work(app: ASGIApp) -> None:
+        me, user_id = await signed_in(app, "closed")
+        profile = {"city": town, "diet": "veg", "allergens": []}
+        assert (await me.send("PATCH", "/me/profile", profile))[0] == 200
+        await move(user_id, "12", "77")
+
+        async def names(**query: object) -> list[list[str]]:
+            found = await pages(me, city=town, limit=2, **query)
+            return [[item["name"] for item in page] for page in found]
+
+        full = [opened[:2], opened[2:4], opened[4:]]
+        filters: tuple[dict[str, object], ...] = (
+            {},
+            {"is_open": "true"},
+            # The dish is on every menu, so a match there must not let a closed one in.
+            {"search": "paneer"},
+            {"cuisine": "south_indian"},
+            {"min_rating": 1},
+            {"max_eta_minutes": 10},
+        )
+        for query in filters:
+            assert await names(**query) == full, query
+        assert await names(is_open="false") == [shut[:2], shut[2:4], shut[4:]]
+
+        # A closed one can still be opened by its ID, and says so.
+        status, found = await me.send("GET", f"/restaurants/{places[1]['id']}")
+        assert (status, found["is_open"]) == (200, False)
+
+    with_app(monkeypatch, work)
+
+
+def test_edges_of_a_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    exact, more = f"Town {uuid4().hex}", f"Town {uuid4().hex}"
+    store(
+        [restaurant(f"R{n}", exact, rating=Decimal("0.0")) for n in range(20)]
+        + [restaurant(f"R{n}", more, rating=Decimal("5.0")) for n in range(21)],
+        [],
+    )
+
+    async def work(app: ASGIApp) -> None:
+        me, _ = await signed_in(app, "edges")
+        # The default size. A full last page must not promise another one.
+        status, page = await me.send("GET", url(city=exact))
+        assert (status, page["page_size"], page["next_cursor"]) == (200, 20, None)
+        assert len(page["items"]) == 20
+        # Ratings at both ends of the scale fit in a cursor.
+        for town, sizes in ((more, [20, 1]), (exact, [20])):
+            assert [len(part) for part in await pages(me, city=town)] == sizes
+            assert [len(part) for part in await pages(me, city=town, limit=19)][0] == 19
+            assert len({i["id"] for part in await pages(me, city=town, limit=1) for i in part}) == (
+                sum(sizes)
+            )
+        # Nothing comes after the lowest possible position.
+        end = encode(Position(rating=Decimal("0"), id=UUID(int=0)))
+        status, page = await me.send("GET", url(city=exact, cursor=end))
+        assert (status, page["items"], page["next_cursor"]) == (200, [], None)
+
+    with_app(monkeypatch, work)
+
+
 def test_delivery_time_is_measured_to_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
     town = f"Town {uuid4().hex}"
     # North of the user by 0, 0.1 and 0.2 degrees: 0, 11.1 and 22.2 km.
@@ -165,6 +244,9 @@ def test_delivery_time_is_measured_to_the_user(monkeypatch: pytest.MonkeyPatch) 
     [
         ("", 400, "city", "VALIDATION_FIELD_REQUIRED"),
         ("?city=Pune&limit=101", 422, "limit", "VALIDATION_OUT_OF_RANGE"),
+        ("?city=Pune&limit=0", 422, "limit", "VALIDATION_OUT_OF_RANGE"),
+        ("?city=Pune&cursor=", 422, "cursor", "VALIDATION_OUT_OF_RANGE"),
+        ("?city=Pune&is_open=maybe", 422, "is_open", "VALIDATION_OUT_OF_RANGE"),
         ("?city=Pune&min_rating=6", 422, "min_rating", "VALIDATION_OUT_OF_RANGE"),
         ("?city=Pune&min_rating=nan", 422, "min_rating", "VALIDATION_OUT_OF_RANGE"),
         ("?city=Pune&cursor=abc", 422, "cursor", "VALIDATION_OUT_OF_RANGE"),

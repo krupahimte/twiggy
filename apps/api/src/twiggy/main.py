@@ -7,6 +7,7 @@ from twiggy.config import Settings
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
+from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.request_id import RequestIdMiddleware
 
 
@@ -23,9 +24,12 @@ def create_app() -> RequestIdMiddleware:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        # A redirect would name this server's own address, which the browser must not see.
+        redirect_slashes=False,
         # The built-in tracing records full URLs, and a group invite URL contains the share token.
         telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
+    add_error_handlers(app)
     app.add_middleware(
         CookieMiddleware,
         secret=settings.session_secret,

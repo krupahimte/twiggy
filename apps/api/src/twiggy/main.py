@@ -14,6 +14,7 @@ from twiggy.repositories.checkout_repo import CheckoutRepo
 from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
 from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
+from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
@@ -26,6 +27,7 @@ from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import GuardrailService
+from twiggy.services.order_service import OrderService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
 from twiggy.services.token_service import TokenService
@@ -80,8 +82,11 @@ def create_app() -> RequestIdMiddleware:
     )
     guardrail = GuardrailService(GuardrailLogRepo(factory))
     app.state.cart_service = CartService(CartRepo(factory), guardrail)
-    app.state.confirmation_service = ConfirmationService(
-        CheckoutRepo(factory), ConfirmationTicketRepo(redis), guardrail
+    checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
+    confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
+    app.state.confirmation_service = confirmations
+    app.state.order_service = OrderService(
+        checkouts, confirmations, IdempotencyRepo(redis), guardrail
     )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(

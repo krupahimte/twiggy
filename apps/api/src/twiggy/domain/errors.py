@@ -196,6 +196,59 @@ class DishSoldOutError(GuardrailBlockError):
     message = "This dish is sold out right now."
 
 
+class OrderRestaurantClosedError(RestaurantClosedError):
+    code = ErrorCode.ORDER_RESTAURANT_CLOSED
+    message = "This restaurant just closed, so the order was not placed."
+
+
+class BudgetNotConfirmedError(GuardrailBlockError):
+    code = ErrorCode.ORDER_BUDGET_NOT_CONFIRMED
+    status = 422
+    message = "This is a large order. Confirm the total to place it."
+    violation = ViolationType.BUDGET
+
+
+class ConfirmationInvalidError(TwiggyError):
+    """Unknown, or the cart is no longer what was agreed to."""
+
+    code = ErrorCode.CONFIRMATION_INVALID
+    status = 422
+    message = "This preview doesn't match your cart any more. Preview the order again."
+
+
+class ConfirmationForeignError(TwiggyError):
+    code = ErrorCode.CONFIRMATION_FOREIGN
+    status = 422
+    message = "This preview belongs to another account."
+
+
+class ConfirmationConsumedError(TwiggyError):
+    code = ErrorCode.CONFIRMATION_CONSUMED
+    status = 422
+    message = "This order was already placed."
+
+
+class ConfirmationScopeError(TwiggyError):
+    code = ErrorCode.CONFIRMATION_SCOPE_MISMATCH
+    status = 422
+    message = "This preview is for a group order. Place it from the group."
+
+
+class ConfirmationExpiredError(TwiggyError):
+    code = ErrorCode.CONFIRMATION_EXPIRED
+    status = 410
+    message = "The order preview expired. Preview the order again."
+
+
+class IdempotencyKeyReusedError(TwiggyError):
+    code = ErrorCode.VALIDATION_OUT_OF_RANGE
+    status = 422
+    message = "This request key was already used for another order. Send a new one."
+
+    def __init__(self) -> None:
+        super().__init__({"fields": [{"field": "X-Idempotency-Key", "code": self.code}]})
+
+
 class InvalidCursorError(TwiggyError):
     code = ErrorCode.VALIDATION_OUT_OF_RANGE
     status = 422

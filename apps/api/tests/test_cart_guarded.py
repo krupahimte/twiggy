@@ -36,7 +36,7 @@ def makers_of(name: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("name", ["ApprovedItem", "ApprovedRemoval", "Guard"])
+@pytest.mark.parametrize("name", ["ApprovedItem", "ApprovedRemoval", "ApprovedOrder", "Guard"])
 def test_only_the_guardrail_approves(name: str) -> None:
     assert makers_of(name) == {GUARDRAIL}
 
@@ -65,3 +65,8 @@ def test_every_edit_is_watched() -> None:
                 assert opened == ["self.guardrail.watch", "self.carts.edit"]
                 edits += 1
     assert edits == ast.unparse(tree).count("carts.edit(") == 4
+
+
+def test_orders_are_written_in_one_place() -> None:
+    assert makers_of("Order") == makers_of("OrderItem") == {"repositories/order_repo.py"}
+    assert makers_of("OrderRows") <= {"repositories/order_repo.py", "repositories/checkout_repo.py"}

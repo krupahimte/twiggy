@@ -8,6 +8,7 @@ from twiggy.domain.cart import CartState
 from twiggy_schemas.cart import CartItemResponse
 from twiggy_schemas.catalog import RestaurantRef
 from twiggy_schemas.common import Model, Paise
+from twiggy_schemas.entities import Confirmation
 from twiggy_schemas.enums import ConfirmationScope
 
 CONFIRMATION_TTL = timedelta(seconds=120)
@@ -44,6 +45,22 @@ class Ticket(Model):
 
     user_id: UUID
     scope: ConfirmationScope
+
+
+@dataclass(frozen=True)
+class LockedConfirmation:
+    confirmation: Confirmation
+    # By the clock of the database, because servers may disagree.
+    expired: bool
+
+
+# No order is written without one of these. Only the guardrail service may create them, and a
+# test checks that.
+@dataclass(frozen=True)
+class ApprovedOrder:
+    confirmation_id: UUID
+    snapshot: Snapshot
+    eta_minutes: int
 
 
 @dataclass(frozen=True)

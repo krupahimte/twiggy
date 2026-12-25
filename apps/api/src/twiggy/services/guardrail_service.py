@@ -15,14 +15,17 @@ from twiggy.domain.cart import ApprovedItem, ApprovedRemoval, CartState, Eater, 
 from twiggy.domain.errors import (
     AllergenBlockError,
     AllergenUnknownError,
+    BudgetNotConfirmedError,
     DatabaseUnavailableError,
     DietBlockError,
     DishSoldOutError,
     GuardrailBlockError,
+    OrderRestaurantClosedError,
     ProfileRequiredError,
     RestaurantClosedError,
     RestaurantMismatchError,
 )
+from twiggy.domain.order import ApprovedOrder, Preview
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
@@ -108,6 +111,27 @@ class Guard:
                 raise block
         if blocks:
             raise blocks[0]
+
+    def order(
+        self,
+        eater: Eater | None,
+        offers: Iterable[Offer],
+        cart: CartState,
+        confirmation_id: UUID,
+        preview: Preview,
+        budget_confirmed: bool,
+    ) -> ApprovedOrder:
+        """Approve ordering what was previewed, after checking the whole cart once more."""
+        try:
+            self.whole_cart(eater, offers, cart)
+        except RestaurantClosedError as block:
+            raise OrderRestaurantClosedError(block.details) from block
+        total = preview.snapshot.total_paise
+        if over_budget(total) and not budget_confirmed:
+            raise BudgetNotConfirmedError(
+                {"total_paise": total, "budget_cap_paise": BUDGET_CAP_PAISE}
+            )
+        return ApprovedOrder(confirmation_id, preview.snapshot, preview.eta_minutes)
 
     def removal(self, item_ids: Iterable[UUID]) -> ApprovedRemoval:
         """Always approved: taking food out must work, above all when it became unsafe."""

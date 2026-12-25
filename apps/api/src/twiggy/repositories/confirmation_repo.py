@@ -5,11 +5,11 @@ Works inside the caller's transaction.
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from twiggy.db import models
-from twiggy.domain.order import CONFIRMATION_TTL, Preview
+from twiggy.domain.order import CONFIRMATION_TTL, LockedConfirmation, Preview
 from twiggy_schemas import entities
 from twiggy_schemas.enums import ConfirmationScope
 
@@ -49,3 +49,26 @@ class ConfirmationRepo:
         await self.session.flush()
         await self.session.refresh(row)
         return entities.Confirmation.model_validate(row)
+
+    async def lock(self, confirmation_id: UUID) -> LockedConfirmation | None:
+        """Read a confirmation and make everyone else wait for it until this transaction ends."""
+        stmt = (
+            select(models.Confirmation, models.Confirmation.expires_at <= func.clock_timestamp())
+            .where(
+                models.Confirmation.id == confirmation_id,
+                models.Confirmation.user_id == self.user_id,
+            )
+            .with_for_update()
+        )
+        found = (await self.session.execute(stmt)).one_or_none()
+        if found is None:
+            return None
+        return LockedConfirmation(entities.Confirmation.model_validate(found[0]), found[1])
+
+    async def consume(self, confirmation_id: UUID) -> None:
+        stmt = (
+            update(models.Confirmation)
+            .where(models.Confirmation.id == confirmation_id)
+            .values(consumed_at=func.now())
+        )
+        await self.session.execute(stmt)

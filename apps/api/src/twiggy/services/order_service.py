@@ -1,0 +1,128 @@
+"""Placing orders, exactly once each."""
+
+from hashlib import sha256
+from uuid import UUID
+
+import structlog
+
+from twiggy.domain.errors import (
+    AddressRequiredError,
+    ConfirmationInvalidError,
+    DatabaseUnavailableError,
+    IdempotencyKeyReusedError,
+    RedisUnavailableError,
+    TwiggyError,
+)
+from twiggy.domain.order import Preview, Snapshot
+from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
+from twiggy.repositories.idempotency_repo import IdempotencyRepo
+from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.guardrail_service import Guard, GuardrailService
+from twiggy_schemas.enums import OrderStatus
+from twiggy_schemas.order import OrderDetail
+
+log = structlog.stdlib.get_logger(__name__)
+
+
+def _as_placed(order: OrderDetail) -> OrderDetail:
+    """Undo what happened since, so a repeated request gets the original answer."""
+    return order.model_copy(
+        update={
+            "status": OrderStatus.PLACED,
+            "timeline": order.timeline[:1],
+            "accepted_at": None,
+            "delivered_at": None,
+            "cancelled_at": None,
+            "cancel_reason": None,
+        }
+    )
+
+
+class OrderService:
+    def __init__(
+        self,
+        checkouts: CheckoutRepo,
+        confirmations: ConfirmationService,
+        keys: IdempotencyRepo,
+        guardrail: GuardrailService,
+    ) -> None:
+        self.checkouts = checkouts
+        self.confirmations = confirmations
+        self.keys = keys
+        self.guardrail = guardrail
+
+    async def place(
+        self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
+    ) -> OrderDetail:
+        """Turn a confirmation into an order. The same key again returns the same answer."""
+        # Hashed, so its length is fixed whatever the caller chose.
+        key = sha256(key.encode()).hexdigest()
+        if not await self.keys.claim(user_id, key, str(confirmation_id)):
+            raise IdempotencyKeyReusedError
+        try:
+            order = await self._place(user_id, confirmation_id, budget_confirmed, key)
+        except DatabaseUnavailableError:
+            # The order may have been saved just before the connection broke. Keep the key.
+            raise
+        except TwiggyError:
+            # Nothing was ordered, so the key is free for another try.
+            await self.keys.release(user_id, key)
+            raise
+        try:
+            await self.confirmations.close(confirmation_id)
+        except RedisUnavailableError:
+            # The order is saved and marked in Postgres, so it stands.
+            log.warning("after_order_failed", order_id=str(order.id), exc_info=True)
+        return order
+
+    async def _place(
+        self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
+    ) -> OrderDetail:
+        ticket = await self.confirmations.ticket(user_id, confirmation_id)
+        async with (
+            self.guardrail.watch(
+                user_id,
+                "place_order",
+                {"confirmation_id": str(confirmation_id), "budget_confirmed": budget_confirmed},
+            ) as guard,
+            self.checkouts.start(user_id) as checkout,
+        ):
+            # A second request for the same confirmation waits here until the first is done.
+            found = await checkout.confirmations.lock(confirmation_id)
+            if found and found.confirmation.consumed_at:
+                mine = await checkout.orders.placed_with(confirmation_id, key)
+                if mine:
+                    return _as_placed(await checkout.orders.detail(mine))
+            preview = self.confirmations.redeem(found, ticket)
+            return await self._order(
+                checkout, guard, confirmation_id, preview, budget_confirmed, key
+            )
+
+    async def _order(
+        self,
+        checkout: Checkout,
+        guard: Guard,
+        confirmation_id: UUID,
+        preview: Preview,
+        budget_confirmed: bool,
+        key: str,
+    ) -> OrderDetail:
+        agreed = preview.snapshot
+        cart = await checkout.cart()
+        if cart is None or cart.before.id != agreed.cart_id:
+            raise ConfirmationInvalidError({"reason": "cart_changed"})
+        eater, offers = await cart.eater(), await cart.offers()
+        approved = guard.order(
+            eater, offers, cart.before, confirmation_id, preview, budget_confirmed
+        )
+        restaurant, _, _ = await checkout.restaurant(agreed.restaurant.id)
+        if Snapshot.of(cart.before, restaurant) != agreed:
+            # Someone agreed to other dishes or prices than the cart has now.
+            raise ConfirmationInvalidError({"reason": "cart_changed"})
+        home = await checkout.home()
+        if home.address_enc is None:
+            raise AddressRequiredError
+        order = await checkout.orders.place(approved, home.address_enc, key)
+        await checkout.confirmations.consume(confirmation_id)
+        await checkout.close_cart(agreed.cart_id)
+        return order

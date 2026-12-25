@@ -6,8 +6,17 @@ from pydantic import JsonValue
 
 from twiggy.domain.cart import Offer
 from twiggy.domain.catalog import Point, distance_km, eta_minutes
-from twiggy.domain.errors import AddressRequiredError, CartEmptyError, CartNotFoundError
-from twiggy.domain.order import Home, Preview, Snapshot, Ticket
+from twiggy.domain.errors import (
+    AddressRequiredError,
+    CartEmptyError,
+    CartNotFoundError,
+    ConfirmationConsumedError,
+    ConfirmationExpiredError,
+    ConfirmationForeignError,
+    ConfirmationInvalidError,
+    ConfirmationScopeError,
+)
+from twiggy.domain.order import Home, LockedConfirmation, Preview, Snapshot, Ticket
 from twiggy.repositories.checkout_repo import CheckoutRepo
 from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
 from twiggy.services.guardrail_service import BUDGET_CAP_PAISE, GuardrailService, over_budget
@@ -75,3 +84,26 @@ class ConfirmationService:
             requires_budget_confirm=over_budget(shown.snapshot.total_paise),
             budget_cap_paise=BUDGET_CAP_PAISE,
         )
+
+    async def ticket(self, user_id: UUID, confirmation_id: UUID) -> Ticket | None:
+        """Look up a ticket in Redis. None if it is used, too old, lost or never existed."""
+        ticket = await self.tickets.get(confirmation_id)
+        # Only Redis can tell: Postgres hides other people's confirmations.
+        if ticket and ticket.user_id != user_id:
+            raise ConfirmationForeignError
+        return ticket
+
+    def redeem(self, found: LockedConfirmation | None, ticket: Ticket | None) -> Preview:
+        """Return what was agreed to, or raise why it cannot be ordered any more."""
+        if found is None:
+            raise ConfirmationInvalidError
+        if found.confirmation.consumed_at:
+            raise ConfirmationConsumedError
+        if found.confirmation.scope is not ConfirmationScope.SOLO:
+            raise ConfirmationScopeError
+        if ticket is None or found.expired:
+            raise ConfirmationExpiredError
+        return Preview.model_validate(found.confirmation.cart_snapshot)
+
+    async def close(self, confirmation_id: UUID) -> None:
+        await self.tickets.drop(confirmation_id)

@@ -9,11 +9,13 @@ from uuid import UUID, uuid4
 import pytest
 import structlog
 from redis.asyncio import Redis
+from sqlalchemy import text
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
 from tests.helpers import open_redis
 from tests.test_cart_routes import menu
+from tests.test_cart_service import owner
 from tests.test_order_preview import customer
 from tests.test_order_routes import ordered
 from twiggy.domain.errors import RedisUnavailableError
@@ -57,38 +59,11 @@ def test_order_is_delivered_step_by_step(monkeypatch: pytest.MonkeyPatch) -> Non
             times[1],
             times[4],
         )
-        async with open_redis() as redis:
-            await asyncio.sleep(0.2)
-            assert await redis.zscore(KEY, f"{user_id}:{order_id}") is None
-
-    with_app(monkeypatch, work)
-
-
-@pytest.mark.usefixtures("fast")
-def test_cancelled_order_stays_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
-    ids = menu(idli={})
-
-    async def work(app: ASGIApp) -> None:
-        me, _ = await customer(app)
-        order_id = await ordered(me, ids["idli"])
-        assert (await me.send("POST", f"/orders/{order_id}/cancel"))[0] == 200
-        await asyncio.sleep(STEP * 4)
-        order = (await me.send("GET", f"/orders/{order_id}"))[1]
-        assert [event["status"] for event in order["timeline"]] == ["PLACED", "CANCELLED"]
-
-    with_app(monkeypatch, work)
-
-
-@pytest.mark.usefixtures("fast")
-def test_lost_reminder_comes_back_when_the_order_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    ids = menu(idli={})
-
-    async def work(app: ASGIApp) -> None:
-        me, user_id = await customer(app)
-        order_id = await ordered(me, ids["idli"])
-        async with open_redis() as redis:
-            assert await redis.zrem(KEY, f"{user_id}:{order_id}") == 1
-        await finished(me, order_id)
+        # A read just before the last step sets the reminder again. The worker then drops it on its
+        # next turn, so it is gone soon and not at once.
+        async with open_redis() as redis, asyncio.timeout(20):
+            while await redis.zscore(KEY, f"{user_id}:{order_id}") is not None:
+                await asyncio.sleep(0.05)
 
     with_app(monkeypatch, work)
 
@@ -114,12 +89,51 @@ def with_service(
     with_app(monkeypatch, go)
 
 
+async def turn(orders: Any, redis: Redis, user_id: UUID, order_id: str) -> None:
+    """Remind the worker of one order and let it work once. Every step counts as due."""
+    await redis.delete(KEY)
+    await orders.schedule.add(user_id, UUID(order_id), timedelta(0))
+    await OrderSimulator(orders, orders.schedule, timedelta(0)).tick()
+
+
+def test_cancelled_order_stays_cancelled(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(me: Browser, user_id: UUID, order_id: str, orders: Any, redis: Redis) -> None:
+        member = f"{user_id}:{order_id}"
+        assert await redis.zscore(KEY, member) is not None
+        assert (await me.send("POST", f"/orders/{order_id}/cancel"))[0] == 200
+        assert await redis.zscore(KEY, member) is None
+        # Even a worker that still has the old reminder leaves the order alone.
+        await turn(orders, redis, user_id, order_id)
+        order = (await me.send("GET", f"/orders/{order_id}"))[1]
+        assert [event["status"] for event in order["timeline"]] == ["PLACED", "CANCELLED"]
+        assert await redis.zscore(KEY, member) is None
+
+    with_service(monkeypatch, work)
+
+
+def test_lost_reminder_comes_back_when_the_order_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(me: Browser, user_id: UUID, order_id: str, orders: Any, redis: Redis) -> None:
+        member = f"{user_id}:{order_id}"
+        assert await redis.zrem(KEY, member) == 1
+        assert (await me.send("GET", f"/orders/{order_id}"))[1]["status"] == "PLACED"
+        assert await redis.zscore(KEY, member) is not None
+        for status in LIFE[1:]:
+            await turn(orders, redis, user_id, order_id)
+            assert (await me.send("GET", f"/orders/{order_id}"))[1]["status"] == status
+        assert await redis.zscore(KEY, member) is None
+
+    with_service(monkeypatch, work)
+
+
 def test_two_workers_at_once_take_one_step(monkeypatch: pytest.MonkeyPatch) -> None:
     async def work(me: Browser, user_id: UUID, order_id: str, orders: Any, redis: Redis) -> None:
-        order, step = UUID(order_id), timedelta(seconds=1)
+        # So long that no second step can become due, however slow the machine is.
+        order, step = UUID(order_id), timedelta(hours=1)
         early = await orders.advance(user_id, order, step)
-        assert timedelta(0) < early <= step
-        await asyncio.sleep(1)
+        assert timedelta(0) < early < step
+        await owner(
+            text(f"UPDATE order_events SET at = at - interval '1 hour' WHERE order_id = '{order}'")
+        )
         waits = await asyncio.gather(*(orders.advance(user_id, order, step) for _ in range(5)))
         assert sum(wait == step for wait in waits) == 1
         timeline = (await me.send("GET", f"/orders/{order_id}"))[1]["timeline"]

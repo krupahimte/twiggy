@@ -161,14 +161,16 @@ def test_reconnecting_continues_where_it_stopped(monkeypatch: pytest.MonkeyPatch
                 seen = await stream.next()
                 assert seen and json.loads(seen["data"])["status"] == "ACCEPTED"
                 assert await second.next() == seen
-                # Heard twice, told once.
+                # Heard twice, told once: the next event is the next step.
                 await redis.publish(channel, "ACCEPTED")
-                await asyncio.sleep(0.2)
-                assert stream.sent.empty()
-            # Closing the connection also ends the subscription.
-            assert dict(await redis.pubsub_numsub(channel)) == {channel: 0}
+                await step()
+                then = await stream.next()
+                assert then and json.loads(then["data"])["status"] == "PREPARING"
+            # Closing the connection also ends the subscription, once Redis notices.
+            async with asyncio.timeout(10):
+                while dict(await redis.pubsub_numsub(channel)) != {channel: 0}:
+                    await asyncio.sleep(0.02)
 
-            await step()
             async with watching(me, order_id, Last_Event_ID=seen["id"]) as stream:
                 missed = await stream.next()
                 assert missed and json.loads(missed["data"])["status"] == "PREPARING"

@@ -62,7 +62,9 @@ def create_app() -> RequestIdMiddleware:
     limits = RateLimitService(RateLimitRepo(redis))
     app.state.rate_limits = limits
     app.state.auth_service = AuthService(users, SessionRepo(redis))
-    app.state.profile_service = ProfileService(users, ProfileRepo(factory))
+    app.state.profile_service = ProfileService(
+        users, ProfileRepo(factory, settings.twiggy_field_key)
+    )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix

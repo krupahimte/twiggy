@@ -83,6 +83,15 @@ class SessionExpiredError(TwiggyError):
     message = "You've been signed out. Sign in again to continue."
 
 
+class ProfileIncompleteError(TwiggyError):
+    code = ErrorCode.VALIDATION_FIELD_REQUIRED
+    status = 400
+    message = "Add your city, diet and allergens to finish your profile."
+
+    def __init__(self, missing: list[str]) -> None:
+        super().__init__({"fields": [{"field": name, "code": self.code} for name in missing]})
+
+
 class UpstreamError(TwiggyError):
     status = 502
     message = "We can't reach part of our service right now. Try again in a minute."

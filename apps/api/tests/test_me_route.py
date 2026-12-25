@@ -3,6 +3,7 @@
 from uuid import UUID
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import func, update
 from starlette.types import ASGIApp
 
@@ -70,7 +71,7 @@ def test_profile_is_the_users_own_and_hides_the_address(monkeypatch: pytest.Monk
         }
         _, body = await bob.send("GET", "/me")
         assert (body["id"], body["profile"]) == (str(bob_id), None)
-        assert await ProfileRepo(factory).get(bob_id) is None
+        assert await ProfileRepo(factory, SecretStr("unused")).get(bob_id) is None
         await engine.dispose()
 
     with_app(monkeypatch, work)

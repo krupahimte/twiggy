@@ -1,5 +1,6 @@
 """The last moments of a confirmation, set by the clock and never by waiting."""
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -9,7 +10,7 @@ from sqlalchemy import DateTime, func, literal, select, text
 from starlette.types import ASGIApp
 
 from tests.browser import with_app
-from tests.helpers import open_redis
+from tests.helpers import holding, open_redis, queued
 from tests.test_cart_routes import menu
 from tests.test_cart_service import owner
 from tests.test_order_place import orders_of, place, previewed, refused
@@ -101,6 +102,34 @@ def test_asking_again_does_not_buy_time(monkeypatch: pytest.MonkeyPatch) -> None
         end = datetime.fromisoformat(shown["expires_at"]).timestamp() * 1000
         assert end == pytest.approx((await end_of(confirmation)).timestamp() * 1000)
         assert end - 1 < ends <= end
+
+    with_app(monkeypatch, work)
+
+
+def test_time_running_out_in_line_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The request came in time, but had to wait for another one until it was too late."""
+    ids = menu(idli={})
+
+    async def work(app: ASGIApp) -> None:
+        me, user_id = await customer(app)
+        await fill(me, ids["idli"])
+        confirmation = await previewed(me)
+        await owner(
+            text(
+                "UPDATE confirmations SET created_at = created_at - interval '3 minutes', "
+                f"expires_at = clock_timestamp() + interval '2 s' WHERE id = '{confirmation}'"
+            )
+        )
+        mine = Confirmation.id == UUID(confirmation)
+        over = select(Confirmation.expires_at <= func.clock_timestamp()).where(mine)
+        async with holding(select(Confirmation.id).where(mine).with_for_update()) as conn:
+            waiting = asyncio.create_task(refused(me, confirmation))
+            await queued(conn, 1)
+            async with asyncio.timeout(20):
+                while not await conn.scalar(over):
+                    await asyncio.sleep(0.05)
+        assert await waiting == (410, "CONFIRMATION_EXPIRED")
+        assert await orders_of(user_id) == 0
 
     with_app(monkeypatch, work)
 

@@ -53,17 +53,19 @@ class ConfirmationRepo:
     async def lock(self, confirmation_id: UUID) -> LockedConfirmation | None:
         """Read a confirmation and make everyone else wait for it until this transaction ends."""
         stmt = (
-            select(models.Confirmation, models.Confirmation.expires_at <= func.clock_timestamp())
+            select(models.Confirmation)
             .where(
                 models.Confirmation.id == confirmation_id,
                 models.Confirmation.user_id == self.user_id,
             )
             .with_for_update()
         )
-        found = (await self.session.execute(stmt)).one_or_none()
-        if found is None:
+        row = await self.session.scalar(stmt)
+        if row is None:
             return None
-        return LockedConfirmation(entities.Confirmation.model_validate(found[0]), found[1])
+        # A query of its own: the one above may read the clock before it waits for the lock.
+        now = (await self.session.scalars(select(func.clock_timestamp()))).one()
+        return LockedConfirmation(entities.Confirmation.model_validate(row), row.expires_at <= now)
 
     async def consume(self, confirmation_id: UUID) -> None:
         stmt = (

@@ -114,7 +114,7 @@ def test_the_guard_covers_these_routes(monkeypatch: pytest.MonkeyPatch) -> None:
     with_app(monkeypatch, work)
 
 
-def test_logout_needs_a_session_and_a_bearer_token_hides_the_cookie(
+def test_logout_needs_the_session_cookie(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def work(app: ASGIApp) -> None:
@@ -125,7 +125,7 @@ def test_logout_needs_a_session_and_a_bearer_token_hides_the_cookie(
         await me.send("POST", "/auth/signup", account("both"))
         for scheme in ("Bearer", "bearer", "BEARER"):
             status, error = await me.send("POST", "/auth/logout", Authorization=f"{scheme} twg_x")
-            assert (status, error["error"]["code"]) == (401, "AUTH_TOKEN_INVALID")
+            assert (status, error["error"]["code"]) == (403, "AUTH_NOT_PERMITTED")
         assert (await me.send("POST", "/auth/logout"))[0] == 204
 
     with_app(monkeypatch, work)

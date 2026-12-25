@@ -12,10 +12,12 @@ from twiggy.db.session import create_engine, create_session_factory
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.session_repo import SessionRepo
+from twiggy.repositories.token_repo import TokenRepo
 from twiggy.repositories.user_repo import UserRepo
 from twiggy.services.auth_service import AuthService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
+from twiggy.services.token_service import TokenService
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
@@ -23,7 +25,7 @@ from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth, me
+from twiggy.transport.rest import auth, me, tokens
 
 
 def create_app() -> RequestIdMiddleware:
@@ -59,6 +61,7 @@ def create_app() -> RequestIdMiddleware:
     users = UserRepo(factory)
     app.state.auth_service = AuthService(users, SessionRepo(redis))
     app.state.profile_service = ProfileService(users, ProfileRepo(factory))
+    app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
     )
@@ -67,6 +70,7 @@ def create_app() -> RequestIdMiddleware:
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(guard)])
     api.include_router(auth.router, dependencies=[Depends(auth_limit)])
     api.include_router(me.router)
+    api.include_router(tokens.router)
     app.include_router(api)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)

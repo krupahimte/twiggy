@@ -51,6 +51,26 @@ class TokenInvalidError(TwiggyError):
     message = "This access token isn't valid."
 
 
+class NotPermittedError(TwiggyError):
+    code = ErrorCode.AUTH_NOT_PERMITTED
+    status = 403
+    message = "Access tokens can't be used here. Sign in on the website instead."
+
+
+class TokenLabelTakenError(TwiggyError):
+    code = ErrorCode.TOKEN_LABEL_TAKEN
+    status = 409
+    message = "You already have an active token with this label. Choose another one."
+
+
+class TokenNotFoundError(TwiggyError):
+    """The same for a token that belongs to someone else, so nobody learns that it exists."""
+
+    code = ErrorCode.NOT_FOUND
+    status = 404
+    message = "This token doesn't exist or was already revoked."
+
+
 class SessionExpiredError(TwiggyError):
     code = ErrorCode.AUTH_SESSION_EXPIRED
     status = 401

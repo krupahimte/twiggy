@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Request
 
-from twiggy.transport.auth import Auth, CurrentUser
+from twiggy.transport.auth import Auth, CookieUser
 from twiggy.transport.cookies import end_session, keep_session, session_id_from
 from twiggy_schemas.user import LoginRequest, SignupRequest, UserSummary
 
@@ -24,7 +24,7 @@ async def login(body: LoginRequest, request: Request, auth: Auth) -> UserSummary
 
 
 @router.post("/logout", status_code=204)
-async def logout(user: CurrentUser, request: Request, auth: Auth) -> None:
+async def logout(user: CookieUser, request: Request, auth: Auth) -> None:
     if session_id := session_id_from(request):
         await auth.logout(session_id)
     end_session(request)

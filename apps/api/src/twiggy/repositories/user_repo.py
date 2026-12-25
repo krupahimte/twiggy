@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from twiggy.db import models
+from twiggy.db.session import transaction
 from twiggy_schemas.entities import User
 
 
@@ -21,7 +22,7 @@ class UserRepo:
         stmt = select(models.User).where(
             models.User.email == email, models.User.deleted_at.is_(None)
         )
-        async with self.factory.begin() as session:
+        async with transaction(self.factory) as session:
             row = await session.scalar(stmt)
         return None if row is None else User.model_validate(row)
 
@@ -30,7 +31,7 @@ class UserRepo:
         stmt = select(models.User).where(
             models.User.id == user_id, models.User.deleted_at.is_(None)
         )
-        async with self.factory.begin() as session:
+        async with transaction(self.factory) as session:
             row = await session.scalar(stmt)
         return None if row is None else User.model_validate(row)
 
@@ -44,6 +45,6 @@ class UserRepo:
             )
             .returning(models.User)
         )
-        async with self.factory.begin() as session:
+        async with transaction(self.factory) as session:
             row = await session.scalar(stmt)
         return None if row is None else User.model_validate(row)

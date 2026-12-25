@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 from sqlalchemy import URL, func, make_url, select
+from sqlalchemy.exc import DBAPIError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,6 +15,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from twiggy.config import database_url, migration_database_url
+from twiggy.domain.errors import DatabaseUnavailableError
 
 
 def async_url(raw: str) -> URL:
@@ -50,11 +53,26 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 
 @asynccontextmanager
+async def transaction(factory: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncSession]:
+    """Open a transaction with no user set. Commits on success."""
+    try:
+        async with factory.begin() as session:
+            yield session
+    except (OSError, PoolTimeoutError) as exc:
+        raise DatabaseUnavailableError from exc
+    except DBAPIError as exc:
+        # Anything else, such as a bad query, is our mistake and not an outage.
+        if isinstance(exc, OperationalError) or exc.connection_invalidated:
+            raise DatabaseUnavailableError from exc
+        raise
+
+
+@asynccontextmanager
 async def user_session(
     factory: async_sessionmaker[AsyncSession], user_id: UUID
 ) -> AsyncIterator[AsyncSession]:
     """Open a transaction in which row-level security sees `user_id`. Commits on success."""
-    async with factory.begin() as session:
+    async with transaction(factory) as session:
         # SET LOCAL, in the form that takes a parameter. It ends with the transaction, so a
         # pooled connection never carries one user into another's request.
         await session.execute(select(func.set_config("app.user_id", str(user_id), True)))

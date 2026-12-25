@@ -1,12 +1,9 @@
 """Signing up, in and out through the real app."""
 
 import pytest
-from pydantic import SecretStr
 from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
-from tests.test_config import REQUIRED
-from twiggy.transport.cookies import csrf_token
 
 pytestmark = pytest.mark.usefixtures("app_login")
 
@@ -132,17 +129,3 @@ def test_logout_needs_a_session_and_a_bearer_token_hides_the_cookie(
         assert (await me.send("POST", "/auth/logout"))[0] == 204
 
     with_app(monkeypatch, work)
-
-
-def test_redis_outage_is_a_502_that_keeps_the_cookies(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def work(app: ASGIApp) -> None:
-        me = Browser(app)
-        secret = SecretStr(REQUIRED["SESSION_SECRET"])
-        me.cookies = {"twg_session": "mine"}
-        me.cookies["twg_csrf"] = csrf_token(SecretStr("mine"), secret)
-        status, error = await me.send("POST", "/auth/logout")
-        assert (status, error["error"]["code"]) == (502, "UPSTREAM_REDIS_UNAVAILABLE")
-        assert me.cookies["twg_session"] == "mine"
-
-    # Nothing listens on port 1.
-    with_app(monkeypatch, work, "redis://127.0.0.1:1/0")

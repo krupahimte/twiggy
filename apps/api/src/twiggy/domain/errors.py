@@ -57,10 +57,17 @@ class SessionExpiredError(TwiggyError):
     message = "You've been signed out. Sign in again to continue."
 
 
-class RedisUnavailableError(TwiggyError):
-    code = ErrorCode.UPSTREAM_REDIS_UNAVAILABLE
+class UpstreamError(TwiggyError):
     status = 502
     message = "We can't reach part of our service right now. Try again in a minute."
+
+
+class RedisUnavailableError(UpstreamError):
+    code = ErrorCode.UPSTREAM_REDIS_UNAVAILABLE
+
+
+class DatabaseUnavailableError(UpstreamError):
+    code = ErrorCode.UPSTREAM_DB_UNAVAILABLE
 
 
 class CsrfMismatchError(TwiggyError):

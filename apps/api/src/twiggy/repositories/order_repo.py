@@ -1,15 +1,19 @@
 """Orders. Every query names the user, and row-level security checks it again."""
 
+from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import SecretStr
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import func, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from twiggy.db import models
-from twiggy.domain.order import ApprovedOrder
+from twiggy.db.session import user_session
+from twiggy.domain.errors import OrderNotCancellableError, OrderNotFoundError
+from twiggy.domain.order import CANCELLABLE, ApprovedOrder, OrderPosition
 from twiggy_schemas.enums import OrderStatus
-from twiggy_schemas.order import OrderDetail, OrderEventResponse, OrderItemResponse
+from twiggy_schemas.order import OrderDetail, OrderEventResponse, OrderItemResponse, OrderSummary
 
 KEY = "idempotency_key"
 
@@ -24,7 +28,7 @@ class OrderRows:
 
     async def place(self, approved: ApprovedOrder, address_enc: bytes, key: str) -> OrderDetail:
         """Write the order with its names and prices as they are now."""
-        snapshot = approved.snapshot
+        snapshot, now = approved.snapshot, await self.now()
         order = models.Order(
             user_id=self.user_id,
             restaurant_id=snapshot.restaurant.id,
@@ -34,6 +38,7 @@ class OrderRows:
             confirmation_id=approved.confirmation_id,
             delivery_address_enc=address_enc,
             eta_minutes=approved.eta_minutes,
+            placed_at=now,
             meta={KEY: key},
         )
         self.session.add(order)
@@ -49,14 +54,22 @@ class OrderRows:
             )
             for item in snapshot.items
         )
-        self.add_event(order.id, OrderStatus.PLACED)
+        self.add_event(order.id, OrderStatus.PLACED, now)
         await self.session.flush()
         return await self.detail(order.id)
 
-    def add_event(self, order_id: UUID, status: OrderStatus, note: str | None = None) -> None:
-        # The real time and not the transaction's start: one that waited for a lock started
-        # earlier than the change it waited for, and the timeline would be out of order.
-        at = func.clock_timestamp()
+    async def now(self) -> datetime:
+        """The real time and not the transaction's start.
+
+        A change that waited for a lock started earlier than the one it waited for, and the
+        timeline would be out of order. So call this after locking.
+        """
+        now: datetime = (await self.session.scalars(select(func.clock_timestamp()))).one()
+        return now
+
+    def add_event(
+        self, order_id: UUID, status: OrderStatus, at: datetime, note: str | None = None
+    ) -> None:
         self.session.add(
             models.OrderEvent(order_id=order_id, status=status.value, at=at, note=note)
         )
@@ -70,8 +83,17 @@ class OrderRows:
         )
         return await self.session.scalar(stmt)
 
+    async def lock(self, order_id: UUID) -> models.Order | None:
+        """Read an order and make every other change to it wait."""
+        stmt = (
+            select(models.Order)
+            .where(models.Order.id == order_id, models.Order.user_id == self.user_id)
+            .with_for_update()
+        )
+        return await self.session.scalar(stmt)
+
     async def detail(self, order_id: UUID) -> OrderDetail:
-        """Read a whole order. It must exist."""
+        """Read a whole order."""
         stmt = (
             select(
                 models.Order,
@@ -83,7 +105,10 @@ class OrderRows:
             .join(models.Restaurant, models.Restaurant.id == models.Order.restaurant_id)
             .where(models.Order.id == order_id, models.Order.user_id == self.user_id)
         )
-        order, restaurant, address = (await self.session.execute(stmt)).one()
+        found = (await self.session.execute(stmt)).one_or_none()
+        if found is None:
+            raise OrderNotFoundError
+        order, restaurant, address = found
         items = await self.session.scalars(
             select(models.OrderItem)
             .where(models.OrderItem.order_id == order_id)
@@ -114,3 +139,65 @@ class OrderRows:
             .order_by(models.OrderEvent.at, models.OrderEvent.id)
         )
         return list(await self.session.scalars(stmt))
+
+
+class OrderRepo:
+    """Each method is one transaction."""
+
+    def __init__(self, factory: async_sessionmaker[AsyncSession], field_key: SecretStr) -> None:
+        self.factory = factory
+        self.field_key = field_key
+
+    async def get(self, user_id: UUID, order_id: UUID) -> OrderDetail:
+        async with user_session(self.factory, user_id) as session:
+            return await OrderRows(session, user_id, self.field_key).detail(order_id)
+
+    async def page(
+        self,
+        user_id: UUID,
+        statuses: Sequence[OrderStatus] | None,
+        after: OrderPosition | None,
+        limit: int,
+    ) -> list[OrderSummary]:
+        """List orders, newest first."""
+        stmt = (
+            select(models.Order, models.Restaurant.name)
+            .join(models.Restaurant, models.Restaurant.id == models.Order.restaurant_id)
+            .where(models.Order.user_id == user_id)
+            .order_by(models.Order.placed_at.desc(), models.Order.id.desc())
+            .limit(limit)
+        )
+        if statuses:
+            stmt = stmt.where(models.Order.status.in_([status.value for status in statuses]))
+        if after:
+            place = tuple_(models.Order.placed_at, models.Order.id)
+            stmt = stmt.where(place < (after.placed_at, after.id))
+        async with user_session(self.factory, user_id) as session:
+            return [
+                OrderSummary(
+                    id=order.id,
+                    status=order.status,
+                    restaurant={"id": order.restaurant_id, "name": name},
+                    total_paise=order.total_paise,
+                    eta_minutes=order.eta_minutes,
+                    source=order.source,
+                    group_id=order.group_id,
+                    placed_at=order.placed_at,
+                )
+                for order, name in await session.execute(stmt)
+            ]
+
+    async def cancel(self, user_id: UUID, order_id: UUID, reason: str | None) -> OrderDetail:
+        async with user_session(self.factory, user_id) as session:
+            rows = OrderRows(session, user_id, self.field_key)
+            order = await rows.lock(order_id)
+            if order is None:
+                raise OrderNotFoundError
+            if order.status not in CANCELLABLE:
+                raise OrderNotCancellableError({"status": order.status})
+            now = await rows.now()
+            order.status = OrderStatus.CANCELLED.value
+            order.cancelled_at, order.cancel_reason = now, reason
+            rows.add_event(order_id, OrderStatus.CANCELLED, now, reason)
+            await session.flush()
+            return await rows.detail(order_id)

@@ -240,6 +240,20 @@ class ConfirmationExpiredError(TwiggyError):
     message = "The order preview expired. Preview the order again."
 
 
+class OrderNotFoundError(TwiggyError):
+    """The same for someone else's order, so nobody learns that it exists."""
+
+    code = ErrorCode.ORDER_NOT_FOUND
+    status = 404
+    message = "We can't find this order."
+
+
+class OrderNotCancellableError(TwiggyError):
+    code = ErrorCode.ORDER_NOT_CANCELLABLE
+    status = 409
+    message = "It's too late to cancel this order."
+
+
 class IdempotencyKeyReusedError(TwiggyError):
     code = ErrorCode.VALIDATION_OUT_OF_RANGE
     status = 422

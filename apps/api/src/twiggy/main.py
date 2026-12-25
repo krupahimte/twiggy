@@ -16,6 +16,7 @@ from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
+from twiggy.repositories.order_repo import OrderRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
@@ -86,7 +87,11 @@ def create_app() -> RequestIdMiddleware:
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
     app.state.order_service = OrderService(
-        checkouts, confirmations, IdempotencyRepo(redis), guardrail
+        checkouts,
+        confirmations,
+        IdempotencyRepo(redis),
+        OrderRepo(factory, settings.twiggy_field_key),
+        guardrail,
     )
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(

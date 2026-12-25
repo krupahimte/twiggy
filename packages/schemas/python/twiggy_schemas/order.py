@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints
 
 from twiggy_schemas.cart import CartItemResponse
 from twiggy_schemas.catalog import RestaurantRef
@@ -17,10 +17,13 @@ from twiggy_schemas.common import (
     Quantity,
     Request,
     Timestamp,
+    storable,
 )
 from twiggy_schemas.enums import OrderSource, OrderStatus
 
-Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Reason = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=200), AfterValidator(storable)
+]
 
 
 class OrderPreviewRequest(Request):

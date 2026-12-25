@@ -4,14 +4,36 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
+from pydantic import AwareDatetime, BaseModel, ConfigDict
+
 from twiggy.domain.cart import CartState
 from twiggy_schemas.cart import CartItemResponse
 from twiggy_schemas.catalog import RestaurantRef
 from twiggy_schemas.common import Model, Paise
 from twiggy_schemas.entities import Confirmation
-from twiggy_schemas.enums import ConfirmationScope
+from twiggy_schemas.enums import ConfirmationScope, OrderStatus
+from twiggy_schemas.order import OrderSummary
 
 CONFIRMATION_TTL = timedelta(seconds=120)
+# Once cooking has started, it is too late.
+CANCELLABLE = frozenset({OrderStatus.PLACED, OrderStatus.ACCEPTED})
+
+
+class OrderPosition(BaseModel):
+    """Where an order stands in the history, newest first. The ID settles ties."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    placed_at: AwareDatetime
+    id: UUID
+
+
+@dataclass(frozen=True)
+class OrderSlice:
+    """Part of the history. `next` is the position to continue after, or None at the end."""
+
+    items: list[OrderSummary]
+    next: OrderPosition | None
 
 
 class Snapshot(Model):

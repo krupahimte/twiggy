@@ -1,4 +1,4 @@
-"""Placing orders, exactly once each."""
+"""Placing orders, exactly once each, and what happens to them afterwards."""
 
 from hashlib import sha256
 from uuid import UUID
@@ -13,13 +13,14 @@ from twiggy.domain.errors import (
     RedisUnavailableError,
     TwiggyError,
 )
-from twiggy.domain.order import Preview, Snapshot
+from twiggy.domain.order import OrderPosition, OrderSlice, Preview, Snapshot
 from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
+from twiggy.repositories.order_repo import OrderRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import Guard, GuardrailService
 from twiggy_schemas.enums import OrderStatus
-from twiggy_schemas.order import OrderDetail
+from twiggy_schemas.order import OrderDetail, OrderQuery
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -44,12 +45,31 @@ class OrderService:
         checkouts: CheckoutRepo,
         confirmations: ConfirmationService,
         keys: IdempotencyRepo,
+        orders: OrderRepo,
         guardrail: GuardrailService,
     ) -> None:
         self.checkouts = checkouts
         self.confirmations = confirmations
         self.keys = keys
+        self.orders = orders
         self.guardrail = guardrail
+
+    async def get(self, user_id: UUID, order_id: UUID) -> OrderDetail:
+        return await self.orders.get(user_id, order_id)
+
+    async def history(
+        self, user_id: UUID, query: OrderQuery, after: OrderPosition | None
+    ) -> OrderSlice:
+        # One more than asked for shows whether another page follows.
+        found = await self.orders.page(user_id, query.status, after, query.limit + 1)
+        kept = found[: query.limit]
+        more = len(found) > query.limit
+        last = OrderPosition(placed_at=kept[-1].placed_at, id=kept[-1].id) if more else None
+        return OrderSlice(kept, last)
+
+    async def cancel(self, user_id: UUID, order_id: UUID, reason: str | None) -> OrderDetail:
+        """Cancel an order that nobody has started cooking."""
+        return await self.orders.cancel(user_id, order_id, reason)
 
     async def place(
         self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str

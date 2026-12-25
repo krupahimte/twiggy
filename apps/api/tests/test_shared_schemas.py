@@ -99,6 +99,9 @@ def test_patch_rejects_null() -> None:
 
 def test_unknown_allergen_is_rejected() -> None:
     rejects(ProfilePatchRequest, {"allergens": ["peanuts"]})
+    # Replaced by crustaceans and molluscs, which are separate allergies.
+    rejects(ProfilePatchRequest, {"allergens": ["shellfish"]})
+    assert len(Allergen) == 14
 
 
 def test_join_must_state_allergens() -> None:

@@ -26,12 +26,21 @@ class Diet(StrEnum):
 
 
 class Allergen(StrEnum):
+    """The 14 allergens that EU law requires food businesses to declare."""
+
+    CELERY = "celery"
+    CRUSTACEANS = "crustaceans"
     DAIRY = "dairy"
     EGG = "egg"
+    FISH = "fish"
     GLUTEN = "gluten"
+    LUPIN = "lupin"
+    MOLLUSCS = "molluscs"
+    MUSTARD = "mustard"
     PEANUT = "peanut"
-    SHELLFISH = "shellfish"
+    SESAME = "sesame"
     SOY = "soy"
+    SULPHITES = "sulphites"
     TREE_NUT = "tree_nut"
 
 

@@ -4,14 +4,23 @@ import * as z from "zod";
 
 /**
  * Allergen
+ *
+ * The 14 allergens that EU law requires food businesses to declare.
  */
 export const AllergenSchema = z.enum([
+  "celery",
+  "crustaceans",
   "dairy",
   "egg",
+  "fish",
   "gluten",
+  "lupin",
+  "molluscs",
+  "mustard",
   "peanut",
-  "shellfish",
+  "sesame",
   "soy",
+  "sulphites",
   "tree_nut",
 ]);
 

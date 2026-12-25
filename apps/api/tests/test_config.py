@@ -1,0 +1,115 @@
+import base64
+import os
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from twiggy.config import Settings, database_url
+
+EXAMPLE = Path(__file__).parents[3] / ".env.example"
+REQUIRED = {
+    "DATABASE_URL": "postgresql://u:db-password@localhost/twiggy",
+    "TWIGGY_ENV": "production",
+    "REDIS_URL": "redis://localhost:6379/0",
+    "SESSION_SECRET": base64.b64encode(b"s" * 64).decode(),
+    "TWIGGY_FIELD_KEY": base64.b64encode(b"k" * 32).decode(),
+    "EVAL_SERVICE_SECRET": "e" * 32,
+    "ALLOWED_ORIGINS": "https://a.example, https://b.example",
+    "GEMINI_API_KEY": "gemini",
+    "GROQ_API_KEY": "groq",
+}
+
+
+@pytest.fixture(autouse=True)
+def env(monkeypatch: pytest.MonkeyPatch) -> None:
+    known = {name.upper() for name in Settings.model_fields}
+    for name in [n for n in os.environ if n.upper() in known]:
+        monkeypatch.delenv(name)
+    for name, value in REQUIRED.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_reads_the_environment_and_applies_defaults() -> None:
+    settings = Settings()
+    assert settings.allowed_origins == ("https://a.example", "https://b.example")
+    assert settings.voice_confirm_phrases == ("confirm", "yes", "place order", "haan", "order kar")
+    assert settings.llm_paid is False
+    assert settings.log_level == "info"
+
+
+@pytest.mark.parametrize("name", REQUIRED)
+@pytest.mark.parametrize("blank", [True, False])
+def test_missing_or_blank_required_variable_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, blank: bool
+) -> None:
+    if blank:
+        monkeypatch.setenv(name, "")
+    else:
+        monkeypatch.delenv(name)
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+@pytest.mark.parametrize("name", ["SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET"])
+@pytest.mark.parametrize("stage", ["preview", "production"])
+def test_short_secret_is_rejected_when_deployed(
+    monkeypatch: pytest.MonkeyPatch, stage: str, name: str
+) -> None:
+    monkeypatch.setenv("TWIGGY_ENV", stage)
+    monkeypatch.setenv(name, "dG9vLXNob3J0")
+    with pytest.raises(ValidationError, match=name) as caught:
+        Settings()
+    assert "dG9vLXNob3J0" not in str(caught.value)
+
+
+def test_local_skips_only_the_length_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TWIGGY_ENV", "local")
+    monkeypatch.setenv("SESSION_SECRET", "short")
+    Settings()
+    monkeypatch.setenv("GROUP_MAX_PARTICIPANTS", "11")
+    with pytest.raises(ValidationError, match="group_max_participants"):
+        Settings()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("TWIGGY_ENV", "prod"),
+        ("ALLOWED_ORIGINS", "*"),
+        ("ALLOWED_ORIGINS", "https://a.example/"),
+        ("ALLOWED_ORIGINS", ","),
+        ("VOICE_CONFIRM_PHRASES", " , "),
+        ("LLM_DAILY_WARN_RATIO", "80"),
+        ("LOG_LEVEL", "loud"),
+    ],
+)
+def test_bad_value_is_rejected(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError, match=name.lower()):
+        Settings()
+
+
+def test_secrets_are_hidden_when_printed() -> None:
+    shown = repr(Settings())
+    for name in ("SESSION_SECRET", "TWIGGY_FIELD_KEY", "EVAL_SERVICE_SECRET"):
+        assert REQUIRED[name] not in shown
+    assert "db-password" not in shown
+
+
+def test_example_file_parses_and_lists_every_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in REQUIRED:
+        monkeypatch.delenv(name)
+    settings = Settings(_env_file=EXAMPLE)
+    assert settings.twiggy_env == "local"
+    assert settings.openrouter_api_key is None
+    lines = EXAMPLE.read_text("utf-8").splitlines()
+    names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
+    backend = {name for name in names if not name.startswith("NEXT_PUBLIC_")}
+    assert backend == {name.upper() for name in Settings.model_fields}
+
+
+def test_database_url_needs_no_other_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in REQUIRED.keys() - {"DATABASE_URL"}:
+        monkeypatch.delenv(name)
+    assert database_url() == REQUIRED["DATABASE_URL"]

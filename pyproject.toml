@@ -29,6 +29,7 @@ src = ["apps/api/src", "packages/schemas/python"]
 select = ["E", "W", "F", "I", "N", "UP", "B"]
 
 [tool.mypy]
+plugins = ["pydantic.mypy"]
 strict = true
 python_version = "3.12"
 files = ["apps/api", "packages/schemas/python"]

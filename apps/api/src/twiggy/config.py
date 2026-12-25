@@ -1,11 +1,109 @@
-"""Settings read from the environment."""
+"""Settings read from the environment. Nothing else in the app reads it directly."""
 
-import os
+import base64
+import binascii
+import re
+from typing import Annotated, Literal, Self
+
+from pydantic import (
+    BeforeValidator,
+    Field,
+    SecretStr,
+    StringConstraints,
+    ValidationError,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _split(value: object) -> object:
+    if isinstance(value, str):
+        return [part for raw in value.split(",") if (part := raw.strip())]
+    return value
+
+
+def _lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
+
+
+# An exact origin: no wildcard, path or trailing slash, because browsers compare it literally.
+Origin = Annotated[str, StringConstraints(pattern=re.compile(r"^https?://[^/\s*]+$"))]
+CommaTuple = (NoDecode, BeforeValidator(_split), Field(min_length=1))
+LogLevel = Literal["debug", "info", "warning", "error", "critical"]
+
+
+class DatabaseSettings(BaseSettings):
+    """Enough for migrations and the seed, which need no other keys."""
+
+    model_config = SettingsConfigDict(
+        env_ignore_empty=True, extra="ignore", frozen=True, hide_input_in_errors=True
+    )
+
+    database_url: SecretStr
+
+
+class Settings(DatabaseSettings):
+    """Everything the API needs."""
+
+    # No default: a deployment that forgot it would otherwise count as local.
+    twiggy_env: Literal["local", "preview", "production"]
+    redis_url: SecretStr
+    session_secret: SecretStr
+    twiggy_field_key: SecretStr
+    eval_service_secret: SecretStr
+    allowed_origins: Annotated[tuple[Origin, ...], *CommaTuple]
+
+    gemini_api_key: SecretStr
+    groq_api_key: SecretStr
+    openrouter_api_key: SecretStr | None = None
+    llm_primary: str = "gemini-2.0-flash"
+    llm_fallback: str = "groq-llama-3.3-70b"
+    llm_critic: str = "gemini-2.0-flash-lite"
+    llm_tertiary: str | None = None
+    llm_rate_limit_gemini_rpm: int = Field(default=12, ge=1)
+    llm_rate_limit_groq_rpm: int = Field(default=25, ge=1)
+    llm_daily_warn_ratio: float = Field(default=0.8, gt=0, le=1)
+    llm_paid: bool = False
+
+    voice_enabled: bool = True
+    voice_stt_fallback: bool = True
+    voice_confirm_phrases: Annotated[tuple[str, ...], *CommaTuple] = (
+        "confirm",
+        "yes",
+        "place order",
+        "haan",
+        "order kar",
+    )
+    groups_enabled: bool = True
+    group_max_participants: int = Field(default=10, ge=2, le=10)
+    group_share_ttl_minutes: int = Field(default=90, ge=1)
+
+    otel_exporter_otlp_endpoint: str | None = None
+    otel_exporter_otlp_headers: SecretStr | None = None
+    log_level: Annotated[LogLevel, BeforeValidator(_lower)] = "info"
+
+    @model_validator(mode="after")
+    def _check_secret_lengths(self) -> Self:
+        if self.twiggy_env == "local":
+            return self
+        problems = []
+        for name, size in (("session_secret", 64), ("twiggy_field_key", 32)):
+            try:
+                found = len(base64.b64decode(getattr(self, name).get_secret_value(), validate=True))
+            except (binascii.Error, ValueError):
+                found = -1
+            if found != size:
+                problems.append(f"{name.upper()} must be {size} bytes in base64")
+        if len(self.eval_service_secret.get_secret_value()) < 32:
+            problems.append("EVAL_SERVICE_SECRET must be at least 32 characters")
+        if problems:
+            raise ValueError("; ".join(problems))
+        return self
 
 
 def database_url() -> str:
     """Return DATABASE_URL, or fail with a message that says what is missing."""
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError("DATABASE_URL is not set")
-    return url
+    try:
+        return DatabaseSettings().database_url.get_secret_value()
+    except ValidationError as exc:
+        raise RuntimeError("DATABASE_URL is not set") from exc

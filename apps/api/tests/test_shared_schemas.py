@@ -16,6 +16,7 @@ from twiggy_schemas import entities, enums
 from twiggy_schemas.cart import CartItemAddRequest
 from twiggy_schemas.catalog import MenuQuery, RestaurantQuery
 from twiggy_schemas.common import Allergen, Diet, PageQuery, Request, Timestamp
+from twiggy_schemas.export import openapi
 from twiggy_schemas.group import GroupCreateRequest, GroupItemPatchRequest, GroupJoinRequest
 from twiggy_schemas.order import OrderPlaceRequest
 from twiggy_schemas.user import LoginRequest, ProfilePatchRequest, SignupRequest
@@ -153,6 +154,13 @@ def test_enums_match_the_database_rules() -> None:
         if isinstance(e, EnumType) and e.__module__ == enums.__name__
     ]
     assert {frozenset(e) for e in [Diet, *local]} == allowed
+
+
+def test_stored_secrets_are_not_exported() -> None:
+    schemas = openapi()["components"]["schemas"]
+    fields = {f for s in schemas.values() for f in s.get("properties", {})}
+    assert "dish_id" in fields
+    assert not {f for f in fields if f.endswith(("_hash", "_enc"))}
 
 
 def test_entity_reads_an_orm_row() -> None:

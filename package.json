@@ -9,7 +9,9 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "pnpm --recursive run typecheck"
+    "typecheck": "pnpm --recursive run typecheck",
+    "schemas:generate": "pnpm --filter @twiggy/schemas run generate",
+    "test": "pnpm --recursive --if-present run test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",

@@ -7,6 +7,15 @@
     ".": "./typescript/index.ts"
   },
   "scripts": {
+    "export": "uv run --locked python -m twiggy_schemas.export build/openapi.json",
+    "generate": "pnpm run export && openapi-ts",
+    "test": "node --test codegen.test.mjs",
     "typecheck": "tsc"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0"
   }
 }

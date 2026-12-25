@@ -55,7 +55,12 @@ async def open_redis(url: str = REDIS_URL) -> AsyncIterator[Redis]:
 
 
 async def call(
-    app: ASGIApp, method: str, path: str, headers: dict[str, str] | None = None, body: bytes = b""
+    app: ASGIApp,
+    method: str,
+    path: str,
+    headers: dict[str, str] | None = None,
+    body: bytes = b"",
+    client: str = "192.0.2.1",
 ) -> tuple[int, Headers, bytes]:
     """Send one request straight to an app and return the status, headers and body."""
     sent: list[Message] = []
@@ -71,6 +76,7 @@ async def call(
         "method": method,
         "path": path,
         "query_string": b"",
+        "client": (client, 50000),
         "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
     }
     await app(scope, receive, send)

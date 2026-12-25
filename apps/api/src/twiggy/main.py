@@ -10,15 +10,18 @@ from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.db.session import create_engine, create_session_factory
 from twiggy.repositories.profile_repo import ProfileRepo
+from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.session_repo import SessionRepo
 from twiggy.repositories.user_repo import UserRepo
 from twiggy.services.auth_service import AuthService
 from twiggy.services.profile_service import ProfileService
+from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
+from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, me
 
@@ -59,11 +62,14 @@ def create_app() -> RequestIdMiddleware:
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix
     )
+    limits = RateLimitService(RateLimitRepo(redis))
+    auth_limit = LimitByAddress(limits, AUTH_PER_IP, settings.proxy_secret)
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(guard)])
-    api.include_router(auth.router)
+    api.include_router(auth.router, dependencies=[Depends(auth_limit)])
     api.include_router(me.router)
     app.include_router(api)
     add_error_handlers(app)
+    app.add_middleware(RateLimitHeadersMiddleware)
     app.add_middleware(
         CookieMiddleware,
         secret=settings.session_secret,

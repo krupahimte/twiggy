@@ -2,8 +2,10 @@
 
 import asyncio
 import json
+import secrets
 from collections.abc import Awaitable, Callable
 from http.cookies import SimpleCookie
+from ipaddress import IPv4Address
 from typing import Any
 
 import pytest
@@ -23,6 +25,8 @@ class Browser:
         self.app = app
         self.cookies: dict[str, str] = {}
         self.headers = Headers()
+        # Its own address, so browsers do not use up each other's rate limit.
+        self.address = str(IPv4Address(0x0A000000 + secrets.randbits(24)))
 
     async def send(
         self, method: str, path: str, body: object = None, **headers: str
@@ -34,7 +38,9 @@ class Browser:
             given["X-CSRF-Token"] = self.cookies.get("twg_csrf", "")
         given |= {name.replace("_", "-"): value for name, value in headers.items()}
         raw = b"" if body is None else json.dumps(body).encode()
-        status, self.headers, content = await call(self.app, method, f"/api/v1{path}", given, raw)
+        status, self.headers, content = await call(
+            self.app, method, f"/api/v1{path}", given, raw, self.address
+        )
         for cookie in self.headers.getlist("set-cookie"):
             for name, morsel in SimpleCookie(cookie).items():
                 self.cookies.pop(name, None)

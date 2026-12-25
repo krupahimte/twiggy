@@ -1,7 +1,7 @@
 """Orders. Every query names the user, and row-level security checks it again."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from twiggy.db import models
 from twiggy.db.session import user_session
 from twiggy.domain.errors import OrderNotCancellableError, OrderNotFoundError
-from twiggy.domain.order import CANCELLABLE, ApprovedOrder, OrderPosition
+from twiggy.domain.order import (
+    CANCELLABLE,
+    NEXT_STATUS,
+    ApprovedOrder,
+    OrderPosition,
+    Progress,
+)
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderEventResponse, OrderItemResponse, OrderSummary
 
@@ -201,3 +207,23 @@ class OrderRepo:
             rows.add_event(order_id, OrderStatus.CANCELLED, now, reason)
             await session.flush()
             return await rows.detail(order_id)
+
+    async def advance(self, user_id: UUID, order_id: UUID, step: timedelta) -> Progress:
+        """Move an order to its next status, if it has been in this one for a whole step."""
+        async with user_session(self.factory, user_id) as session:
+            rows = OrderRows(session, user_id, self.field_key)
+            order = await rows.lock(order_id)
+            status = NEXT_STATUS.get(OrderStatus(order.status)) if order else None
+            if order is None or status is None:
+                return Progress(None, None)
+            now = await rows.now()
+            due = (await rows.events(order_id))[-1].at + step
+            if now < due:
+                return Progress(None, due - now)
+            order.status = status.value
+            if status is OrderStatus.ACCEPTED:
+                order.accepted_at = now
+            if status is OrderStatus.DELIVERED:
+                order.delivered_at = now
+            rows.add_event(order_id, status, now)
+        return Progress(status, step if status in NEXT_STATUS else None)

@@ -1,5 +1,7 @@
 """Placing orders, exactly once each, and what happens to them afterwards."""
 
+from collections.abc import Awaitable
+from datetime import timedelta
 from hashlib import sha256
 from uuid import UUID
 
@@ -13,10 +15,12 @@ from twiggy.domain.errors import (
     RedisUnavailableError,
     TwiggyError,
 )
-from twiggy.domain.order import OrderPosition, OrderSlice, Preview, Snapshot
+from twiggy.domain.order import NEXT_STATUS, OrderPosition, OrderSlice, Preview, Snapshot
 from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
+from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
+from twiggy.repositories.order_schedule_repo import OrderScheduleRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import Guard, GuardrailService
 from twiggy_schemas.enums import OrderStatus
@@ -46,16 +50,26 @@ class OrderService:
         confirmations: ConfirmationService,
         keys: IdempotencyRepo,
         orders: OrderRepo,
+        schedule: OrderScheduleRepo,
+        channel: OrderChannelRepo,
         guardrail: GuardrailService,
+        step: timedelta,
     ) -> None:
         self.checkouts = checkouts
         self.confirmations = confirmations
         self.keys = keys
         self.orders = orders
+        self.schedule = schedule
+        self.channel = channel
         self.guardrail = guardrail
+        self.step = step
 
     async def get(self, user_id: UUID, order_id: UUID) -> OrderDetail:
-        return await self.orders.get(user_id, order_id)
+        order = await self.orders.get(user_id, order_id)
+        if order.status in NEXT_STATUS:
+            # Redis may have lost its reminder, and the order would never arrive.
+            await self._best_effort(order_id, self.schedule.add(user_id, order_id, self.step))
+        return order
 
     async def history(
         self, user_id: UUID, query: OrderQuery, after: OrderPosition | None
@@ -69,7 +83,24 @@ class OrderService:
 
     async def cancel(self, user_id: UUID, order_id: UUID, reason: str | None) -> OrderDetail:
         """Cancel an order that nobody has started cooking."""
-        return await self.orders.cancel(user_id, order_id, reason)
+        order = await self.orders.cancel(user_id, order_id, reason)
+        await self._best_effort(order_id, self.schedule.remove(user_id, order_id))
+        await self._best_effort(order_id, self.channel.publish(order_id, order.status))
+        return order
+
+    async def advance(self, user_id: UUID, order_id: UUID, step: timedelta) -> timedelta | None:
+        """Take the next step if it is due. Returns how long to wait, or None at the end."""
+        progress = await self.orders.advance(user_id, order_id, step)
+        if progress.moved_to:
+            await self._best_effort(order_id, self.channel.publish(order_id, progress.moved_to))
+        return progress.wait
+
+    async def _best_effort(self, order_id: UUID, work: Awaitable[None]) -> None:
+        """Do something in Redis after Postgres was changed. The change stands either way."""
+        try:
+            await work
+        except RedisUnavailableError:
+            log.warning("order_redis_step_failed", order_id=str(order_id), exc_info=True)
 
     async def place(
         self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
@@ -88,11 +119,8 @@ class OrderService:
             # Nothing was ordered, so the key is free for another try.
             await self.keys.release(user_id, key)
             raise
-        try:
-            await self.confirmations.close(confirmation_id)
-        except RedisUnavailableError:
-            # The order is saved and marked in Postgres, so it stands.
-            log.warning("after_order_failed", order_id=str(order.id), exc_info=True)
+        await self._best_effort(order.id, self.confirmations.close(confirmation_id))
+        await self._best_effort(order.id, self.schedule.add(user_id, order.id, self.step))
         return order
 
     async def _place(

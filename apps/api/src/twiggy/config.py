@@ -86,6 +86,9 @@ class Settings(DatabaseSettings):
     llm_daily_warn_ratio: float = Field(default=0.8, gt=0, le=1)
     llm_paid: bool = False
 
+    # How long a simulated order stays in each status.
+    order_step_seconds: float = Field(default=30, gt=0, le=3600)
+
     voice_enabled: bool = True
     voice_stt_fallback: bool = True
     voice_confirm_phrases: Annotated[tuple[str, ...], *CommaTuple] = (

@@ -18,6 +18,21 @@ CONFIRMATION_TTL = timedelta(seconds=120)
 # Once cooking has started, it is too late.
 CANCELLABLE = frozenset({OrderStatus.PLACED, OrderStatus.ACCEPTED})
 
+NEXT_STATUS = {
+    OrderStatus.PLACED: OrderStatus.ACCEPTED,
+    OrderStatus.ACCEPTED: OrderStatus.PREPARING,
+    OrderStatus.PREPARING: OrderStatus.OUT_FOR_DELIVERY,
+    OrderStatus.OUT_FOR_DELIVERY: OrderStatus.DELIVERED,
+}
+
+
+@dataclass(frozen=True)
+class Progress:
+    # The new status, or None if nothing changed.
+    moved_to: OrderStatus | None
+    # How long until the next step. None if the order is over, or does not exist.
+    wait: timedelta | None
+
 
 class OrderPosition(BaseModel):
     """Where an order stands in the history, newest first. The ID settles ties."""

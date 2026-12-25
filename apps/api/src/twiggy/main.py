@@ -1,7 +1,9 @@
 """Build the API. Run it with: uvicorn twiggy.main:create_app --factory"""
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, FastAPI
 from opentelemetry import trace
@@ -16,7 +18,9 @@ from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
+from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
+from twiggy.repositories.order_schedule_repo import OrderScheduleRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.repositories.rate_limit_repo import RateLimitRepo
 from twiggy.repositories.restaurant_repo import RestaurantRepo
@@ -40,6 +44,7 @@ from twiggy.transport.errors import add_error_handlers
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
 from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
+from twiggy.workers.order_simulator import OrderSimulator
 
 
 def create_app() -> RequestIdMiddleware:
@@ -56,7 +61,11 @@ def create_app() -> RequestIdMiddleware:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        worker = asyncio.create_task(simulator.run())
         yield
+        worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await worker
         await redis.aclose()
         await engine.dispose()
 
@@ -86,13 +95,20 @@ def create_app() -> RequestIdMiddleware:
     checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
-    app.state.order_service = OrderService(
+    schedule = OrderScheduleRepo(redis)
+    step = timedelta(seconds=settings.order_step_seconds)
+    orders_service = OrderService(
         checkouts,
         confirmations,
         IdempotencyRepo(redis),
         OrderRepo(factory, settings.twiggy_field_key),
+        schedule,
+        OrderChannelRepo(redis),
         guardrail,
+        step,
     )
+    app.state.order_service = orders_service
+    simulator = OrderSimulator(orders_service, schedule, step)
     app.state.token_service = TokenService(TokenRepo(factory))
     guard = CsrfGuard(
         settings.session_secret, settings.allowed_origins, settings.preview_origin_suffix

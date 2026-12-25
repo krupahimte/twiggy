@@ -137,6 +137,12 @@ def test_query_values_arrive_as_text() -> None:
     assert query.is_open is True
 
 
+def test_search_text_is_trimmed_and_storable() -> None:
+    assert RestaurantQuery.model_validate({"city": "pune", "search": " dosa "}).search == "dosa"
+    for search in ("a\0b", "x" * 129):
+        rejects(RestaurantQuery, {"city": "pune", "search": search})
+
+
 @pytest.mark.parametrize("limit", [0, 101])
 def test_page_limit_bounds(limit: int) -> None:
     rejects(PageQuery, {"limit": limit})

@@ -60,7 +60,7 @@ def _require_utc(value: datetime) -> datetime:
 Timestamp = Annotated[AwareDatetime, BeforeValidator(_require_iso), AfterValidator(_require_utc)]
 
 
-def _storable(value: str) -> str:
+def storable(value: str) -> str:
     # Valid in JSON, but Postgres cannot store it in text.
     if "\0" in value:
         raise ValueError("must not contain a null character")
@@ -74,10 +74,10 @@ Quantity = Annotated[int, Field(strict=True, ge=1, le=50)]
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=120),
-    AfterValidator(_storable),
+    AfterValidator(storable),
 ]
 FreeText = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(_storable)
+    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(storable)
 ]
 Rating = Annotated[float, Field(ge=0, le=5)]
 SpiceLevel = Annotated[int, Field(ge=0, le=5)]

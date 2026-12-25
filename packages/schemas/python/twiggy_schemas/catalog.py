@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import AfterValidator, Field, StringConstraints
 
 from twiggy_schemas.common import (
     INT4_MAX,
@@ -16,9 +16,13 @@ from twiggy_schemas.common import (
     Paise,
     Rating,
     SpiceLevel,
+    storable,
 )
 
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+SearchText = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=128), AfterValidator(storable)
+]
 
 
 class RestaurantQuery(PageQuery):
@@ -27,7 +31,7 @@ class RestaurantQuery(PageQuery):
     is_open: bool = True
     min_rating: Rating | None = None
     max_eta_minutes: int | None = Field(default=None, ge=1, le=INT4_MAX)
-    search: str | None = Field(default=None, max_length=128)
+    search: SearchText | None = None
     include: Literal["description"] | None = None
 
 

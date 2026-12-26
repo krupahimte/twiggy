@@ -139,7 +139,20 @@ def _usual(chat: Conversation) -> Step:
     return f"Last time you had {found[1]}." if found else "I don't know your usual yet."
 
 
+def _start_group(chat: Conversation) -> Step:
+    places, made = chat.latest("search_restaurants"), chat.latest("start_group_order")
+    if places is None:
+        return [_call("search_restaurants", city="Pune", limit=20)]
+    if made is None:
+        first = next(place for place in places["items"] if place["is_open"])
+        return [_call("start_group_order", restaurant_id=first["id"], max_participants=4)]
+    # The model must not get to know the link, so it cannot repeat it.
+    assert "/join/" not in json.dumps(made)
+    return "Send this link to your friends."
+
+
 SCRIPT: list[tuple[str, Callable[[Conversation], Step]]] = [
+    (r"group order", _start_group),
     (r"paneer under", _find),
     (r"add the second one", _add_second),
     (r"two more", _two_more),

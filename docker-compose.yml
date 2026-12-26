@@ -13,10 +13,11 @@ services:
 
   api:
     build: *api-image
-    # The example's placeholders are enough for local use. A .env file replaces them.
+    # The example's placeholders are enough to look around. Placing an order needs real LLM keys,
+    # from .env.local.
     env_file:
       - .env.example
-      - path: .env
+      - path: .env.local
         required: false
     environment:
       DATABASE_URL: postgresql://app@postgres:5432/twiggy

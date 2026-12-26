@@ -91,6 +91,7 @@ class GroupResponse(GroupTotals):
     items: list[GroupItemResponse]
     # Which participant is asking, so that a page can tell "you" from the others.
     my_participant_id: UUID
+    max_participants: int
 
 
 class GroupInviteResponse(Model):

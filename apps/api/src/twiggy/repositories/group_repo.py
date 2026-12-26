@@ -221,9 +221,9 @@ class GroupRepo:
         )
         async with member_session(self.factory, host_user_id, participant_id) as session:
             group_id, expires_at = (await session.execute(stmt)).one()
-            # Everyone sees what the host eats, but the host decides nothing about allergies here.
+            # Nobody has asked the host whether others may know their allergies.
             await ParticipantRepo(session).add(
-                group_id, participant_id, host_user_id, None, eater, True, is_host=True
+                group_id, participant_id, host_user_id, None, eater, False, is_host=True
             )
             return group_id, expires_at
 

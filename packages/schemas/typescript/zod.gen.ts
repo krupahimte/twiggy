@@ -800,6 +800,7 @@ export const GroupResponseSchema = z.object({
   participants: z.array(GroupParticipantResponseSchema),
   items: z.array(GroupItemResponseSchema),
   my_participant_id: z.uuid(),
+  max_participants: z.int(),
 });
 
 export type GroupResponse = z.infer<typeof GroupResponseSchema>;

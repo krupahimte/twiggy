@@ -81,14 +81,16 @@ def _item(line: GroupLine) -> GroupItemResponse:
     return GroupItemResponse.model_validate(line)
 
 
-def _participant(one: Participant) -> GroupParticipantResponse:
+def _participant(one: Participant, viewer: Participant | None = None) -> GroupParticipantResponse:
+    """Describe someone to a viewer, or to everyone. Allergies are for the host, if at all."""
+    told = viewer is not None and (viewer.id == one.id or (viewer.is_host and one.shares_allergens))
     return GroupParticipantResponse(
         id=one.id,
         name=one.name,
         is_host=one.is_host,
         diet=one.eater.diet,
         # Null and not empty: an empty list would claim that there are none.
-        allergens=sorted(one.eater.allergens) if one.shares_allergens else None,
+        allergens=sorted(one.eater.allergens) if told else None,
         left_at=one.left_at,
     )
 
@@ -213,9 +215,10 @@ class GroupService:
             status=state.status,
             restaurant=state.restaurant,
             expires_at=state.expires_at,
-            participants=[_participant(one) for one in state.participants],
+            participants=[_participant(one, me) for one in state.participants],
             items=[_item(line) for line in state.group_lines],
             my_participant_id=me.id,
+            max_participants=state.max_participants,
         )
 
     async def restaurant_id(self, group_id: UUID, caller: Caller) -> UUID:

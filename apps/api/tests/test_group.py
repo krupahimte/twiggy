@@ -188,6 +188,12 @@ def test_a_shared_dish_has_to_suit_everyone(monkeypatch: pytest.MonkeyPatch) -> 
         }
         assert "peanut" not in json.dumps(blocked)
         assert (await group.see())["participants"][1]["allergens"] is None
+        # Those who agreed told the host, and not the other guests.
+        await group.join(name="Om", allergens=["soy"])
+        assert (await group.see())["participants"][2]["allergens"] == ["soy"]
+        assert (await group.see(shy))["participants"][2]["allergens"] is None
+        assert (await group.see(shy))["participants"][0]["allergens"] is None
+        assert (await group.see(shy))["participants"][1]["allergens"] == ["peanut"]
 
         _, veg_id = await group.join(name="Dev", diet="veg")
         blocked = await share("egg")
@@ -345,6 +351,7 @@ def test_joining(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not [name for name in friend.cookies if name.startswith("twg_guest")]
         me = (await group.see(friend))["participants"][1]
         assert (me["diet"], me["allergens"]) == ("veg", ["dairy", "peanut"])
+        assert (await group.see())["participants"][1]["allergens"] == ["dairy", "peanut"]
         assert me["name"] == "Friend 2"
         assert (await group.join(friend))[1] == friend_id
 

@@ -77,7 +77,7 @@ class Settings(DatabaseSettings):
     gemini_api_key: SecretStr
     groq_api_key: SecretStr
     openrouter_api_key: SecretStr | None = None
-    llm_primary: str = "gemini-3.8-flash"
+    llm_primary: str = "gemini-3.5-flash-lite"
     llm_fallback: str = "openai/gpt-oss-120b"
     llm_critic: str = "gemini-3.5-flash-lite"
     llm_tertiary: str | None = None

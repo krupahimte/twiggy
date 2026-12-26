@@ -39,6 +39,7 @@ def test_reads_the_environment_and_applies_defaults() -> None:
     assert (settings.llm_daily_cap_gemini, settings.llm_daily_cap_groq) == (1500, 90)
     assert (settings.llm_rate_limit_gemini_rpm, settings.llm_rate_limit_groq_rpm) == (12, 8)
     assert settings.llm_eval_pinned is None
+    assert settings.llm_primary == settings.llm_critic == "gemini-3.5-flash-lite"
     assert settings.log_level == "info"
 
 

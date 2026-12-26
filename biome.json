@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!packages/dataset"]
+    "includes": ["**", "!packages/dataset", "!packages/schemas/tokens.css"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -27,6 +27,11 @@
       "source": {
         "organizeImports": "on"
       }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

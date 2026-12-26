@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./typescript/index.ts"
+    ".": "./typescript/index.ts",
+    "./tokens.css": "./tokens.css"
   },
   "scripts": {
     "export": "uv run --locked python -m twiggy_schemas.export build/openapi.json",
     "generate": "pnpm run export && openapi-ts",
-    "test": "node --test codegen.test.mjs",
-    "typecheck": "tsc"
+    "test": "node --test codegen.test.mjs tokens.test.mjs",
+    "typecheck": "tsc",
+    "tokens": "node tokens.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"

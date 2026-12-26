@@ -8,6 +8,8 @@ them every change is refused. The allowed origins are the web app's, not this AP
 - Signup and login have no session to protect yet, so they need an Origin on the allowed list.
 - A bearer token skips the check, because browsers never attach one by themselves. Whatever
   authenticates such a request must then ignore its cookies.
+- A guest in a group has no session either. Their cookie is not sent along by other websites, and
+  to be sure, the Origin counts here too.
 - Any other change made with the session cookie needs the token in both the cookie and header.
 """
 
@@ -22,6 +24,7 @@ from twiggy.transport.cookies import CSRF_COOKIE, SESSION_COOKIE, csrf_token
 
 HEADER = "X-CSRF-Token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+GUEST_PATHS = "/api/v1/groups/"
 SIGN_IN_PATHS = {"/api/v1/auth/signup", "/api/v1/auth/login"}
 
 
@@ -57,8 +60,12 @@ class CsrfGuard:
             return
         if request.scope["path"] in SIGN_IN_PATHS:
             allowed = self._allowed(request.headers.get("Origin", ""))
-        elif has_bearer(request) or SESSION_COOKIE not in request.cookies:
+        elif has_bearer(request):
             return
+        elif SESSION_COOKIE not in request.cookies:
+            if not request.scope["path"].startswith(GUEST_PATHS):
+                return
+            allowed = self._allowed(request.headers.get("Origin", ""))
         else:
             allowed = self._token_matches(request)
         if not allowed:

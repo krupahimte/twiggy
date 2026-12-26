@@ -54,7 +54,9 @@ class Stream:
 
 
 @asynccontextmanager
-async def watching(me: Browser, order_id: object, **headers: str) -> AsyncIterator[Stream]:
+async def watching(
+    me: Browser, of: object, kind: str = "orders", **headers: str
+) -> AsyncIterator[Stream]:
     stream = Stream()
     cookies = "; ".join(f"{k}={v}" for k, v in me.cookies.items())
     given = {"origin": SITE, "cookie": cookies} | {
@@ -73,7 +75,7 @@ async def watching(me: Browser, order_id: object, **headers: str) -> AsyncIterat
     scope = {
         "type": "http",
         "method": "GET",
-        "path": f"/events/orders/{order_id}",
+        "path": f"/events/{kind}/{of}",
         "query_string": b"",
         "client": (me.address, 50000),
         "headers": [(k.lower().encode(), v.encode()) for k, v in given.items()],

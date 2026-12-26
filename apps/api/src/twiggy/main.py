@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import timedelta
+from typing import Protocol
 
 from fastapi import APIRouter, Depends, FastAPI
 from opentelemetry import trace
@@ -15,6 +16,8 @@ from twiggy.repositories.cart_repo import CartRepo
 from twiggy.repositories.checkout_repo import CheckoutRepo
 from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
 from twiggy.repositories.dish_repo import DishRepo
+from twiggy.repositories.group_channel_repo import GroupChannelRepo
+from twiggy.repositories.group_repo import GroupRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
@@ -35,6 +38,7 @@ from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.critic_service import CriticService
 from twiggy.services.eval_service import EvalService
+from twiggy.services.group_service import GroupService
 from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.llm.embeddings import GeminiEmbedder
 from twiggy.services.llm.gemini import Gemini
@@ -51,17 +55,36 @@ from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
+from twiggy.transport.guest import GuestCookies
 from twiggy.transport.mcp.router import McpEndpoint, build_server
 from twiggy.transport.mcp.tools import Shop
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import agent, auth, cart, dishes, me, orders, restaurants, tokens
+from twiggy.transport.rest import (
+    agent,
+    auth,
+    cart,
+    dishes,
+    groups,
+    me,
+    orders,
+    restaurants,
+    tokens,
+)
 from twiggy.transport.rest import eval as eval_tokens
 from twiggy.transport.rest.agent import WebAppOnly
 from twiggy.transport.rest.eval import EvalGuard
+from twiggy.transport.sse import groups as group_stream
 from twiggy.transport.sse import orders as order_stream
+from twiggy.workers.group_sweeper import GroupSweeper
 from twiggy.workers.memory_writer import MemoryWriter
 from twiggy.workers.order_simulator import OrderSimulator
+
+
+class Worker(Protocol):
+    """Something that runs beside the requests until the server stops."""
+
+    async def run(self) -> None: ...
 
 
 def create_app() -> RequestIdMiddleware:
@@ -79,7 +102,7 @@ def create_app() -> RequestIdMiddleware:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        workers = [asyncio.create_task(one.run()) for one in (simulator, writer)]
+        workers = [asyncio.create_task(one.run()) for one in background]
         async with mcp.sessions.run():
             yield
         for worker in workers:
@@ -179,6 +202,29 @@ def create_app() -> RequestIdMiddleware:
     app.include_router(api)
     app.include_router(order_stream.router)
     app.include_router(agent.router, dependencies=[Depends(WebAppOnly(settings.proxy_secret))])
+    # Several origins may be allowed. The first is where the web app lives.
+    web_origin = settings.allowed_origins[0]
+    background: list[Worker] = [simulator, writer]
+    if settings.groups_enabled:
+        groups_service = GroupService(
+            GroupRepo(factory),
+            GroupChannelRepo(redis),
+            profiles,
+            catalog,
+            guardrail,
+            confirmations,
+            orders_service,
+            settings.group_max_participants,
+            timedelta(minutes=settings.group_share_ttl_minutes),
+        )
+        app.state.group_service = groups_service
+        background.append(GroupSweeper(groups_service))
+        app.include_router(groups.router, prefix="/api/v1", dependencies=[Depends(guard)])
+        app.include_router(group_stream.router)
+    app.state.web_origin = web_origin
+    app.state.proxy_secret = settings.proxy_secret
+    secure = settings.twiggy_env != "local"
+    app.state.guest_cookies = GuestCookies(settings.session_secret, secure)
     shop = Shop(catalog, carts, confirmations, orders_service, limits)
     mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
     app.router.routes.append(mcp.route)
@@ -187,7 +233,7 @@ def create_app() -> RequestIdMiddleware:
     app.add_middleware(
         CookieMiddleware,
         secret=settings.session_secret,
-        secure=settings.twiggy_env != "local",
+        secure=secure,
     )
     # Wrapped from outside: middleware added to the app does not see its 500 responses.
     return RequestIdMiddleware(app)

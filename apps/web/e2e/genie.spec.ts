@@ -314,3 +314,32 @@ test("a new user is led from an empty profile to the first order", async ({ page
   await expect(cards(page).getByText("Order placed")).toBeVisible(patient);
   expect(await orders(page)).toHaveLength(1);
 });
+
+test("a delivered order is remembered in the next chat, until the user purges it", async ({
+  page,
+}) => {
+  await readyUser(page);
+  await toPreview(page);
+  const dish = (await cards(page).getByRole("listitem").first().innerText()).split("\n")[1] ?? "";
+  expect(dish).toBeTruthy();
+  await cards(page).getByRole("button", { name: "Confirm" }).click();
+  await expect(strip(page).getByText("Delivered")).toBeVisible(patient);
+
+  const usual = async () => {
+    await page.goto("/chat");
+    await say(page, "my usual please");
+    await expect(page.getByText(/^(Last time you had|I don't know your usual)/)).toBeVisible(
+      patient,
+    );
+  };
+  await usual();
+  await expect(page.getByText(`Last time you had ${dish}.`)).toBeVisible();
+
+  await page.goto("/settings/profile");
+  await page.getByRole("button", { name: "Forget my past orders" }).click();
+  const sure = page.getByRole("dialog", { name: "Forget your past orders?" });
+  await sure.getByRole("button", { name: "Forget them" }).click();
+  await expect(page.getByText("Genie has forgotten 1 order.")).toBeVisible();
+  await usual();
+  await expect(page.getByText("I don't know your usual yet.")).toBeVisible();
+});

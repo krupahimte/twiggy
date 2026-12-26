@@ -91,6 +91,8 @@ export {
   LlmHealthSchema,
   type LoginRequest,
   LoginRequestSchema,
+  type MemoriesPurgedResponse,
+  MemoriesPurgedResponseSchema,
   type MeResponse,
   MeResponseSchema,
   type OpenHours,

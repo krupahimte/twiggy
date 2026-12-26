@@ -69,6 +69,9 @@ export function useSignIn(kind: "signup" | "login") {
   });
 }
 
+/** Makes Genie forget all past orders. */
+export const useForget = () => useMutation({ mutationFn: api.forget });
+
 export const useSignOut = () => useMutation({ mutationFn: api.logout });
 
 export function useUpdateProfile() {

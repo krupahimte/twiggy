@@ -115,6 +115,12 @@ class ProfilePatchRequest(PatchRequest):
     )
 
 
+class MemoriesPurgedResponse(Model):
+    """How many past orders the assistant has just forgotten."""
+
+    forgotten: int
+
+
 class TokenCreateRequest(Request):
     label: Name
 

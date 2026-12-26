@@ -583,6 +583,17 @@ export const LoginRequestSchema = z.strictObject({
 export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 
 /**
+ * MemoriesPurgedResponse
+ *
+ * How many past orders the assistant has just forgotten.
+ */
+export const MemoriesPurgedResponseSchema = z.object({
+  forgotten: z.int(),
+});
+
+export type MemoriesPurgedResponse = z.infer<typeof MemoriesPurgedResponseSchema>;
+
+/**
  * OpenHours
  *
  * Local time. A close earlier than the open means it closes after midnight.

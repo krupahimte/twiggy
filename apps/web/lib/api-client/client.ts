@@ -2,6 +2,7 @@ import {
   type CartItemUpdateRequest,
   CartResponseSchema,
   type LoginRequest,
+  MemoriesPurgedResponseSchema,
   MeResponseSchema,
   OrderDetailSchema,
   OrderPageSchema,
@@ -63,6 +64,7 @@ export const api = {
   me: () => send("GET", "/me", MeResponseSchema),
   updateProfile: (body: ProfilePatchRequest) =>
     send("PATCH", "/me/profile", ProfileResponseSchema, body),
+  forget: () => send("DELETE", "/me/memories", MemoriesPurgedResponseSchema),
   tokens: () => send("GET", "/tokens", TokenListResponseSchema),
   createToken: (body: TokenCreateRequest) =>
     send("POST", "/tokens", TokenCreatedResponseSchema, body),

@@ -6,10 +6,11 @@ import { Button } from "@/components/primitives/Button";
 import { Input, Select, Textarea } from "@/components/primitives/Field";
 import { AllergenPicker, DietPicker } from "@/components/primitives/FoodRules";
 import { Icon } from "@/components/primitives/Icon";
+import { Modal } from "@/components/primitives/Modal";
 import { ErrorNotice, FieldError } from "@/components/primitives/Notice";
 import { CITIES } from "@/lib/cities";
 import { toPaise } from "@/lib/format";
-import { useMe, useUpdateProfile } from "@/lib/queries";
+import { useForget, useMe, useUpdateProfile } from "@/lib/queries";
 import { t } from "@/lib/strings";
 import { UnfinishedProfile } from "../../UnfinishedProfile";
 
@@ -91,7 +92,49 @@ function Sections({ profile }: { profile: ProfileResponse }) {
           inputMode="numeric"
         />
       </Section>
+      <Memory />
     </div>
+  );
+}
+
+function Memory() {
+  const forget = useForget();
+  const [asking, setAsking] = useState(false);
+  const close = () => setAsking(false);
+  return (
+    <section aria-labelledby="memory" className="grid justify-items-start gap-4 py-8">
+      <div className="grid gap-1">
+        <h2 id="memory" className="text-h2 text-strong">
+          {t.memory.title}
+        </h2>
+        <p className="text-muted">{t.memory.hint}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={() => setAsking(true)}>{t.memory.forget}</Button>
+        <p role="status" className="text-small text-success">
+          {forget.data && t.memory.done(forget.data.forgotten)}
+        </p>
+      </div>
+      <Modal
+        open={asking}
+        sticky={forget.isPending}
+        onClose={close}
+        title={t.memory.sureTitle}
+        hint={t.memory.sureHint}
+      >
+        {forget.error && <ErrorNotice>{forget.error.message}</ErrorNotice>}
+        <div className="flex justify-end gap-2">
+          <Button onClick={close}>{t.cancel}</Button>
+          <Button
+            variant="danger"
+            loading={forget.isPending}
+            onClick={() => forget.mutate(undefined, { onSuccess: close })}
+          >
+            {t.memory.confirm}
+          </Button>
+        </div>
+      </Modal>
+    </section>
   );
 }
 

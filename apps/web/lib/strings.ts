@@ -117,6 +117,20 @@ export const t = {
     finish: "Finish your profile",
   },
 
+  memory: {
+    title: "What Genie remembers",
+    hint: "Genie remembers the orders you received, to suggest food you like. Nobody else sees them.",
+    forget: "Forget my past orders",
+    sureTitle: "Forget your past orders?",
+    sureHint:
+      "Genie stops using them for suggestions. You can't undo this. Your order history stays, and Genie remembers new orders again.",
+    confirm: "Forget them",
+    done: (count: number) =>
+      count === 0
+        ? "There was nothing to forget."
+        : `Genie has forgotten ${count} ${count === 1 ? "order" : "orders"}.`,
+  },
+
   nav: {
     label: "Main",
     chat: "Chat",

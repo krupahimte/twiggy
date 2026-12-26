@@ -15,6 +15,14 @@ export function time(date: Date): string {
   return new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(date);
 }
 
+/** The time left, such as "1h 29m". Null once it is over. */
+export function timeLeft(until: string, now: number): string | null {
+  const minutes = Math.ceil((new Date(until).getTime() - now) / 60_000);
+  if (minutes <= 0) return null;
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 const MAX_PAISE = 2_147_483_647;
 
 /** Reads an amount in whole rupees, or returns null if it is not one the API accepts. */

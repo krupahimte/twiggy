@@ -42,6 +42,12 @@ const PAIRS = [
   ["on-primary", "primary-fill", 4.5],
   ["on-primary", "primary-fill-hover", 4.5],
   ["on-danger", "danger", 4.5],
+  ...Array.from({ length: 10 }, (_, i) => `participant-${i + 1}`).flatMap((color) => [
+    [color, "bg", 3],
+    [color, "surface-1", 3],
+    // The initials of a name.
+    ["bg", color, 4.5],
+  ]),
 ];
 
 test("the committed stylesheet matches the source", () => {

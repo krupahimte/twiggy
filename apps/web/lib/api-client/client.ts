@@ -1,12 +1,22 @@
 import {
   type CartItemUpdateRequest,
   CartResponseSchema,
+  DishPageSchema,
+  type DishResponse,
+  GroupInviteResponseSchema,
+  type GroupItemAddRequest,
+  GroupItemChangeResponseSchema,
+  type GroupItemPatchRequest,
+  type GroupJoinRequest,
+  GroupJoinResponseSchema,
+  GroupResponseSchema,
   type LoginRequest,
   MemoriesPurgedResponseSchema,
   MeResponseSchema,
   OrderDetailSchema,
   OrderPageSchema,
   type OrderPlaceRequest,
+  OrderPreviewResponseSchema,
   type ProfilePatchRequest,
   ProfileResponseSchema,
   type SignupRequest,
@@ -82,6 +92,37 @@ export const api = {
   // Trying the same preview again sends the same key, so it can never order twice.
   placeOrder: (body: OrderPlaceRequest) =>
     send("POST", "/orders/place", OrderDetailSchema, body, {
+      "X-Idempotency-Key": `web:${body.confirmation_id}`,
+    }),
+
+  invite: (token: string) =>
+    send("GET", `/groups/by-token/${encodeURIComponent(token)}`, GroupInviteResponseSchema),
+  joinGroup: (id: string, body: GroupJoinRequest) =>
+    send("POST", `/groups/${id}/join`, GroupJoinResponseSchema, body),
+  group: (id: string) => send("GET", `/groups/${id}`, GroupResponseSchema),
+  /** The whole menu, because it is searched on this page and the API cannot search in it. */
+  groupMenu: async (id: string) => {
+    const dishes: DishResponse[] = [];
+    let cursor: string | null = null;
+    do {
+      const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+      const page = await send("GET", `/groups/${id}/menu?limit=100${query}`, DishPageSchema);
+      dishes.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    return dishes;
+  },
+  addGroupItem: (id: string, body: GroupItemAddRequest) =>
+    send("POST", `/groups/${id}/items`, GroupItemChangeResponseSchema, body),
+  changeGroupItem: (id: string, item: string, body: GroupItemPatchRequest) =>
+    send("PATCH", `/groups/${id}/items/${item}`, GroupItemChangeResponseSchema, body),
+  removeGroupItem: (id: string, item: string) =>
+    send("DELETE", `/groups/${id}/items/${item}`, Nothing),
+  closeGroup: (id: string) => send("POST", `/groups/${id}/close`, GroupResponseSchema),
+  revokeGroupLink: (id: string) => send("POST", `/groups/${id}/revoke-link`, Nothing),
+  previewGroup: (id: string) => send("POST", `/groups/${id}/preview`, OrderPreviewResponseSchema),
+  placeGroup: (id: string, body: OrderPlaceRequest) =>
+    send("POST", `/groups/${id}/place`, OrderDetailSchema, body, {
       "X-Idempotency-Key": `web:${body.confirmation_id}`,
     }),
 };

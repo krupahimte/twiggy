@@ -10,6 +10,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: ErrorCode | null,
     readonly fields: string[] = [],
+    readonly details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -38,5 +39,5 @@ export async function errorFrom(response: Response): Promise<ApiError> {
   if (!parsed.success) return unreachable(response.status);
   // The API writes its messages for people, so they are shown as they are.
   const { code, message, details } = parsed.data.error;
-  return new ApiError(message, response.status, code, fieldNames(details));
+  return new ApiError(message, response.status, code, fieldNames(details), details);
 }

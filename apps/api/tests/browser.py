@@ -14,6 +14,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp
 
 from tests.helpers import REDIS_URL, call
+from tests.llm import FakeProviders
 from tests.test_config import REQUIRED
 from twiggy.main import create_app
 
@@ -50,9 +51,16 @@ class Browser:
 
 
 def with_app[T](
-    patch: pytest.MonkeyPatch, work: Callable[[ASGIApp], Awaitable[T]], redis_url: str = REDIS_URL
+    patch: pytest.MonkeyPatch,
+    work: Callable[[ASGIApp], Awaitable[T]],
+    redis_url: str = REDIS_URL,
+    providers: FakeProviders | None = None,
 ) -> T:
-    """Run `work` against the app exactly as `create_app` builds it."""
+    """Run `work` against the app as `create_app` builds it, but never call a real model."""
+    patch.setattr("twiggy.main.create_http", (providers or FakeProviders()).client)
+    # All tests share one count for the day.
+    for name in ("RATE_LIMIT_GEMINI_RPM", "RATE_LIMIT_GROQ_RPM", "DAILY_CAP_GEMINI"):
+        patch.setenv(f"LLM_{name}", "1000000")
     for name, value in REQUIRED.items():
         if name != "DATABASE_URL":
             patch.setenv(name, value)

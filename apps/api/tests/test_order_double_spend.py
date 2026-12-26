@@ -149,10 +149,9 @@ def test_two_devices_in_line_for_one_confirmation(
             await queued(conn, 2)
         answers = [await first, await second]
         found = [answer["error"]["code"] if "error" in answer else code for code, answer in answers]
-        # A no that came first does not use up the confirmation. A yes does.
-        assert found == (
-            [201, "CONFIRMATION_CONSUMED"] if yes_first else ["ORDER_BUDGET_NOT_CONFIRMED", 201]
-        )
+        # A no never uses up the confirmation. It is heard while the critic still reads the yes.
+        no = "ORDER_BUDGET_NOT_CONFIRMED"
+        assert found == ([201, no] if yes_first else [no, 201])
         assert await orders_of(user_id) == 1
 
     with_app(monkeypatch, work)

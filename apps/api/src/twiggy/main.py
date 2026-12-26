@@ -32,6 +32,7 @@ from twiggy.services.auth_service import AuthService
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.critic_service import CriticService
 from twiggy.services.eval_service import EvalService
 from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.llm.gemini import Gemini
@@ -111,7 +112,7 @@ def create_app() -> RequestIdMiddleware:
     checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
-    app.state.llm_service = LlmService(
+    llm = LlmService(
         Line.of(
             Gemini(http, settings.gemini_api_key),
             settings.llm_rate_limit_gemini_rpm,
@@ -127,6 +128,7 @@ def create_app() -> RequestIdMiddleware:
         Models(settings.llm_primary, settings.llm_fallback, settings.llm_eval_pinned),
         LlmUsageRepo(redis),
     )
+    app.state.llm_service = llm
     schedule = OrderScheduleRepo(redis)
     step = timedelta(seconds=settings.order_step_seconds)
     orders_service = OrderService(
@@ -137,6 +139,7 @@ def create_app() -> RequestIdMiddleware:
         schedule,
         OrderChannelRepo(redis),
         guardrail,
+        CriticService(llm, settings.llm_critic),
         step,
     )
     app.state.order_service = orders_service

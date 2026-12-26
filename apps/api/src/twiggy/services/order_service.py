@@ -1,6 +1,7 @@
 """Placing orders, exactly once each, and what happens to them afterwards."""
 
 from collections.abc import AsyncIterator, Awaitable
+from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
 from time import monotonic
@@ -8,6 +9,7 @@ from uuid import UUID
 
 import structlog
 
+from twiggy.domain.cart import Eater
 from twiggy.domain.errors import (
     AddressRequiredError,
     ConfirmationInvalidError,
@@ -16,7 +18,7 @@ from twiggy.domain.errors import (
     RedisUnavailableError,
     TwiggyError,
 )
-from twiggy.domain.order import NEXT_STATUS, OrderPosition, OrderSlice, Preview, Snapshot
+from twiggy.domain.order import NEXT_STATUS, OrderPosition, OrderSlice, Preview, Snapshot, Ticket
 from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
 from twiggy.repositories.idempotency_repo import TTL as KEY_TTL
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
@@ -24,8 +26,9 @@ from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
 from twiggy.repositories.order_schedule_repo import OrderScheduleRepo
 from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.critic_service import CriticService
 from twiggy.services.guardrail_service import Guard, GuardrailService
-from twiggy_schemas.entities import OrderEvent
+from twiggy_schemas.entities import Dish, OrderEvent
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderQuery
 
@@ -36,6 +39,26 @@ KEEP_ALIVE = timedelta(seconds=15)
 LONGEST_STREAM = timedelta(minutes=30)
 
 log = structlog.stdlib.get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class Wanted:
+    """What a request to place an order asks for."""
+
+    confirmation_id: UUID
+    ticket: Ticket | None
+    budget_confirmed: bool
+    key: str
+
+
+@dataclass(frozen=True)
+class Ready:
+    """An order that nothing speaks against, as of now."""
+
+    preview: Preview
+    eater: Eater
+    dishes: tuple[Dish, ...]
+    address_enc: bytes
 
 
 def _as_placed(order: OrderDetail) -> OrderDetail:
@@ -68,6 +91,7 @@ class OrderService:
         schedule: OrderScheduleRepo,
         channel: OrderChannelRepo,
         guardrail: GuardrailService,
+        critic: CriticService,
         step: timedelta,
     ) -> None:
         self.checkouts = checkouts
@@ -77,6 +101,7 @@ class OrderService:
         self.schedule = schedule
         self.channel = channel
         self.guardrail = guardrail
+        self.critic = critic
         self.step = step
 
     async def get(self, user_id: UUID, order_id: UUID) -> OrderDetail:
@@ -171,46 +196,50 @@ class OrderService:
         self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
     ) -> OrderDetail:
         ticket = await self.confirmations.ticket(user_id, confirmation_id)
-        async with (
-            self.guardrail.watch(
-                user_id,
-                "place_order",
-                {"confirmation_id": str(confirmation_id), "budget_confirmed": budget_confirmed},
-            ) as guard,
-            self.checkouts.start(user_id) as checkout,
-        ):
-            # A second request for the same confirmation waits here until the first is done.
-            found = await checkout.confirmations.lock(confirmation_id)
-            if found and found.confirmation.consumed_at:
-                mine = await checkout.orders.placed_with(confirmation_id, key)
-                if mine:
-                    return _as_placed(await checkout.orders.detail(mine))
-            preview = self.confirmations.redeem(found, ticket)
-            return await self._order(
-                checkout, guard, confirmation_id, preview, budget_confirmed, key
-            )
+        wanted = Wanted(confirmation_id, ticket, budget_confirmed, key)
+        async with self.guardrail.watch(
+            user_id,
+            "place_order",
+            {"confirmation_id": str(confirmation_id), "budget_confirmed": budget_confirmed},
+        ) as guard:
+            # Everything is checked twice. The critic takes seconds, and a transaction must not
+            # stay open that long. The first round also keeps hopeless orders from reaching it.
+            async with self.checkouts.start(user_id) as checkout:
+                ready = await self._check(checkout, guard, wanted)
+            if isinstance(ready, OrderDetail):
+                return ready
+            reviewed = await self.critic.review(ready.eater, ready.dishes)
+            async with self.checkouts.start(user_id) as checkout:
+                ready = await self._check(checkout, guard, wanted)
+                if isinstance(ready, OrderDetail):
+                    return ready
+                approved = guard.order(
+                    ready.eater, ready.dishes, confirmation_id, ready.preview, reviewed
+                )
+                order = await checkout.orders.place(approved, ready.address_enc, key)
+                await checkout.confirmations.consume(confirmation_id)
+                await checkout.close_cart(ready.preview.snapshot.cart_id)
+                return order
 
-    async def _order(
-        self,
-        checkout: Checkout,
-        guard: Guard,
-        confirmation_id: UUID,
-        preview: Preview,
-        budget_confirmed: bool,
-        key: str,
-    ) -> OrderDetail:
+    async def _check(self, checkout: Checkout, guard: Guard, wanted: Wanted) -> Ready | OrderDetail:
+        """Check that this can be ordered now. Returns the order if it was placed already."""
+        # A second request for the same confirmation waits here until the first is done.
+        found = await checkout.confirmations.lock(wanted.confirmation_id)
+        if found and found.confirmation.consumed_at:
+            mine = await checkout.orders.placed_with(wanted.confirmation_id, wanted.key)
+            if mine:
+                return _as_placed(await checkout.orders.detail(mine))
+        preview = self.confirmations.redeem(found, wanted.ticket)
         agreed = preview.snapshot
         cart = await checkout.cart()
         if cart is None or cart.before.id != agreed.cart_id:
             raise ConfirmationInvalidError({"reason": "cart_changed"})
         # Redis may have forgotten the key, for example because a refused twin of the request that
         # made the order freed it. The cart's lock keeps the user's other orders out meanwhile.
-        if await checkout.orders.key_used(key, KEY_TTL):
+        if await checkout.orders.key_used(wanted.key, KEY_TTL):
             raise IdempotencyKeyReusedError
         eater, offers = await cart.eater(), await cart.offers()
-        approved = guard.order(
-            eater, offers, cart.before, confirmation_id, preview, budget_confirmed
-        )
+        eater = guard.checkout(eater, offers, cart.before, preview, wanted.budget_confirmed)
         restaurant, _, _ = await checkout.restaurant(agreed.restaurant.id)
         if Snapshot.of(cart.before, restaurant) != agreed:
             # Someone agreed to other dishes or prices than the cart has now.
@@ -218,7 +247,5 @@ class OrderService:
         home = await checkout.home()
         if home.address_enc is None:
             raise AddressRequiredError
-        order = await checkout.orders.place(approved, home.address_enc, key)
-        await checkout.confirmations.consume(confirmation_id)
-        await checkout.close_cart(agreed.cart_id)
-        return order
+        dishes = tuple(sorted((offer.dish for offer in offers), key=lambda dish: dish.id))
+        return Ready(preview, eater, dishes, home.address_enc)

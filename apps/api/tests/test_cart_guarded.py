@@ -41,6 +41,11 @@ def test_only_the_guardrail_approves(name: str) -> None:
     assert makers_of(name) == {GUARDRAIL}
 
 
+def test_only_the_critic_reviews() -> None:
+    # The guardrail approves no order without one, so none gets around the critic.
+    assert makers_of("Reviewed") == {"services/critic_service.py"}
+
+
 def test_only_the_cart_repositories_reach_the_table() -> None:
     assert users_of("CartItem") == {ITEMS}
     assert makers_of("CartItemRepo") == {CARTS}

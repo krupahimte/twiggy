@@ -16,6 +16,7 @@ from twiggy.domain.errors import (
     AllergenBlockError,
     AllergenUnknownError,
     BudgetNotConfirmedError,
+    ConfirmationInvalidError,
     DatabaseUnavailableError,
     DietBlockError,
     DishSoldOutError,
@@ -25,7 +26,7 @@ from twiggy.domain.errors import (
     RestaurantClosedError,
     RestaurantMismatchError,
 )
-from twiggy.domain.order import ApprovedOrder, Preview
+from twiggy.domain.order import ApprovedOrder, Preview, Reviewed
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
@@ -112,16 +113,15 @@ class Guard:
         if blocks:
             raise blocks[0]
 
-    def order(
+    def checkout(
         self,
         eater: Eater | None,
         offers: Iterable[Offer],
         cart: CartState,
-        confirmation_id: UUID,
         preview: Preview,
         budget_confirmed: bool,
-    ) -> ApprovedOrder:
-        """Approve ordering what was previewed, after checking the whole cart once more."""
+    ) -> Eater:
+        """Check the whole cart once more, and the total. Returns whose rules apply."""
         try:
             self.whole_cart(eater, offers, cart)
         except RestaurantClosedError as block:
@@ -131,6 +131,23 @@ class Guard:
             raise BudgetNotConfirmedError(
                 {"total_paise": total, "budget_cap_paise": BUDGET_CAP_PAISE}
             )
+        # The rules above refuse everyone without a profile, but not for an empty cart.
+        if eater is None:
+            raise ProfileRequiredError
+        return eater
+
+    def order(
+        self,
+        eater: Eater,
+        dishes: tuple[Dish, ...],
+        confirmation_id: UUID,
+        preview: Preview,
+        reviewed: Reviewed,
+    ) -> ApprovedOrder:
+        """Approve what passed `checkout`, if the critic saw exactly this."""
+        if (reviewed.eater, reviewed.dishes) != (eater, dishes):
+            # The profile or a dish changed while the critic was reading.
+            raise ConfirmationInvalidError({"reason": "cart_changed"})
         return ApprovedOrder(confirmation_id, preview.snapshot, preview.eta_minutes)
 
     def removal(self, item_ids: Iterable[UUID]) -> ApprovedRemoval:

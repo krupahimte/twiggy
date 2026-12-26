@@ -1,20 +1,41 @@
 """Stand-ins for Gemini and Groq that answer over the real adapters, without a network."""
 
+import asyncio
 import json
 from collections.abc import Callable
 from typing import Any
 
 import httpx2
+import pytest
 
-SAFE = '{"safe": true, "breaks": []}'
+from twiggy.services.critic_service import CriticService
+
 # Returns a status and, for a 200, the text of the answer.
 Reply = Callable[[str, Any], tuple[int, str]]
+
+
+def question(body: Any) -> Any:
+    """The rules and dishes the critic was asked about, as either provider got them."""
+    if "contents" in body:
+        text = body["contents"][0]["parts"][0]["text"]
+    else:
+        text = body["messages"][1]["content"]
+    return json.loads(text.removeprefix("<data>").removesuffix("</data>"))
+
+
+def verdict(body: Any, **breaks: list[str]) -> str:
+    """The critic's answer: these rules for the dishes with these names, and none for others."""
+    found = [
+        {"dish": d["dish"], "main_ingredients": [], "breaks": breaks.get(d["name"], [])}
+        for d in question(body)["dishes"]
+    ]
+    return json.dumps({"dishes": found})
 
 
 class FakeProviders:
     """Answers each request with `reply(model, body)`. By default, every order is fine."""
 
-    def __init__(self, reply: Reply = lambda model, body: (200, SAFE)) -> None:
+    def __init__(self, reply: Reply = lambda model, body: (200, verdict(body))) -> None:
         self.reply = reply
         self.asked: list[str] = []
         self.bodies: list[Any] = []
@@ -36,3 +57,18 @@ class FakeProviders:
 
     def client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.MockTransport(self))
+
+
+def paused_review(patch: pytest.MonkeyPatch) -> tuple[asyncio.Event, asyncio.Event]:
+    """Stop each order right after its review. Returns "it has stopped" and "let it go on"."""
+    stopped, go_on = asyncio.Event(), asyncio.Event()
+    review = CriticService.review
+
+    async def slowly(*args: Any) -> Any:
+        reviewed = await review(*args)
+        stopped.set()
+        await go_on.wait()
+        return reviewed
+
+    patch.setattr(CriticService, "review", slowly)
+    return stopped, go_on

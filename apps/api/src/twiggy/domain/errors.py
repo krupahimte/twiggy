@@ -183,6 +183,16 @@ class DietBlockError(GuardrailBlockError):
     violation = ViolationType.DIET
 
 
+class ReviewAllergenError(AllergenBlockError):
+    """Nobody recorded it, but the name or the description suggests it."""
+
+    message = "A dish in your cart seems to contain something your profile says you avoid."
+
+
+class ReviewDietError(DietBlockError):
+    message = "A dish in your cart doesn't seem to fit the diet in your profile."
+
+
 class RestaurantClosedError(GuardrailBlockError):
     code = ErrorCode.CART_RESTAURANT_CLOSED
     status = 409
@@ -305,6 +315,20 @@ class LlmExhaustedError(UpstreamError):
     def __init__(self, retry_after: int) -> None:
         super().__init__({"retry_after_seconds": retry_after})
         self.retry_after = retry_after
+
+
+class OrderNotCheckedError(LlmUnavailableError):
+    message = (
+        "We couldn't run the safety check, so your order was not placed. "
+        "Your cart is still here. Try again in a minute."
+    )
+
+
+class OrderNotCheckedTodayError(LlmExhaustedError):
+    message = (
+        "We can't run any more safety checks right now, so your order was not placed. "
+        "Your cart is still here. Try again later."
+    )
 
 
 class CsrfMismatchError(TwiggyError):

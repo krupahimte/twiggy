@@ -6,11 +6,11 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
-from twiggy.domain.cart import CartState
+from twiggy.domain.cart import CartState, Eater
 from twiggy_schemas.cart import CartItemResponse
 from twiggy_schemas.catalog import RestaurantRef
 from twiggy_schemas.common import Model, Paise
-from twiggy_schemas.entities import Confirmation
+from twiggy_schemas.entities import Confirmation, Dish
 from twiggy_schemas.enums import ConfirmationScope, OrderStatus
 from twiggy_schemas.order import OrderSummary
 
@@ -89,6 +89,14 @@ class LockedConfirmation:
     confirmation: Confirmation
     # By the clock of the database, because servers may disagree.
     expired: bool
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    """What the critic found nothing wrong with. Only the critic service may create one."""
+
+    eater: Eater
+    dishes: tuple[Dish, ...]
 
 
 # No order is written without one of these. Only the guardrail service may create them, and a

@@ -11,6 +11,7 @@ from starlette.types import ASGIApp
 
 from tests.browser import Browser, with_app
 from tests.helpers import holding, queued
+from tests.llm import paused_review
 from tests.test_cart_routes import menu
 from tests.test_order_place import orders_of, place, previewed
 from tests.test_order_preview import customer, fill, rows
@@ -84,6 +85,7 @@ def test_changing_the_cart_while_it_is_being_ordered(
     monkeypatch: pytest.MonkeyPatch, order_first: bool, change: str
 ) -> None:
     ids = menu(idli={}, vada={})
+    reviewed, go_on = paused_review(monkeypatch)
 
     async def work(app: ASGIApp) -> None:
         me, user_id = await customer(app)
@@ -91,8 +93,13 @@ def test_changing_the_cart_while_it_is_being_ordered(
         confirmation = await previewed(me)
         ((old, _),) = (await carts_of(user_id))["active"]
 
+        # The order has passed its review and is about to be written.
+        placing = asyncio.create_task(place(me, confirmation))
+        await reviewed.wait()
+
         async def order() -> tuple[int, Any]:
-            return await place(me, confirmation)
+            go_on.set()
+            return await placing
 
         async def edit() -> tuple[int, Any]:
             if change == "clear":

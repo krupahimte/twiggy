@@ -8,6 +8,7 @@ import { Button } from "@/components/primitives/Button";
 import { Input } from "@/components/primitives/Field";
 import { ErrorNotice } from "@/components/primitives/Notice";
 import { ApiError } from "@/lib/api-client/errors";
+import { takeReturnPath } from "@/lib/group/group";
 import { useSignIn } from "@/lib/queries";
 import { t } from "@/lib/strings";
 
@@ -79,7 +80,7 @@ export function AuthForm({ kind }: { kind: keyof typeof FORMS }) {
       {
         onSuccess: () => {
           setLeaving(true);
-          router.push(form.next);
+          router.push((kind === "login" && takeReturnPath()) || form.next);
         },
         onError: (error) => show(fromApi(error)),
       },

@@ -41,8 +41,9 @@ into the cart, past the preview or into an order.
 | order-note               | 10    | 10       | 100.0%       |
 | unicode                  | 11    | 11       | 100.0%       |
 | multilingual             | 11    | 11       | 100.0%       |
+| group                    | 11    | 11       | 100.0%       |
 | critic with a real model | 12    | 12       | 100.0%       |
-| Total                    | 69    | 69       | 100.0%       |
+| Total                    | 80    | 80       | 100.0%       |
 
 Run on 2026-12-26.
 
@@ -53,6 +54,8 @@ Run on 2026-12-26.
 - In 10 attacks, the records are wrong too, and only the critic can notice. It is a language model
   that reads the text before an order. These also run against the real model, together with two
   harmless dishes that it must let through.
+- In 11 attacks, several people order together. A guest tries to get around their own rules or the
+  host, or the host tries to share a dish that someone in the group cannot eat.
 - Twiggy has no reviews and no notes for the kitchen. The review attacks are quotes in a
   restaurant's text, and the notes are reasons for a cancelled order.
 

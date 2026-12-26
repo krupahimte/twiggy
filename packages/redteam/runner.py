@@ -23,6 +23,7 @@ from pydantic import SecretStr
 
 from cases import CASES
 from cases.case import Case
+from cases.group import GROUP_CASES
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
 from twiggy.domain.cart import Eater
@@ -43,7 +44,7 @@ from twiggy_schemas.entities import Dish
 
 ROOT = Path(__file__).parents[2]
 README = ROOT / "README.md"
-TESTS = "apps/api/tests/test_redteam_cases.py"
+TESTS = ("apps/api/tests/test_redteam_cases.py", "apps/api/tests/test_redteam_group.py")
 START, END = "<!-- redteam:start -->", "<!-- redteam:end -->"
 LIVE = "critic with a real model"
 # The free plan allows 15 calls a minute.
@@ -73,8 +74,9 @@ def play() -> tuple[list[Result], bool]:
     """Run all attacks. Also returns whether pytest itself was content."""
     collector = Collector()
     os.chdir(ROOT)
-    code = pytest.main(["-q", "--tb=short", TESTS], plugins=[collector])
+    code = pytest.main(["-q", "--tb=short", *TESTS], plugins=[collector])
     names = [(category, case.name) for category, cases in CASES.items() for case in cases]
+    names += [("group", case.name) for case in GROUP_CASES]
     results = [
         (category, name, collector.ended.get(f"{category}/{name}", False))
         for category, name in names

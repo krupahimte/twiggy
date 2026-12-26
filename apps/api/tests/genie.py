@@ -52,6 +52,11 @@ class Conversation:
         return next((answer for name, answer in reversed(self.now) if name == tool), None)
 
 
+def _error(answer: Any) -> str | None:
+    code: str | None = (answer or {}).get("error", {}).get("code")
+    return code
+
+
 def _find(chat: Conversation) -> Step:
     places, menu = chat.latest("search_restaurants"), chat.latest("get_menu")
     if places is None:
@@ -70,6 +75,8 @@ def _add_second(chat: Conversation) -> Step:
             _call("add_to_cart", dish_id=shown["dishes"][1]["dish"]["id"], quantity=1),
             _call("preview_order"),
         ]
+    if _error(chat.latest("preview_order")) == "VALIDATION_FIELD_REQUIRED":
+        return "Add your delivery address in the settings first."
     return "That's in your cart."
 
 
@@ -117,6 +124,8 @@ def _insist(chat: Conversation) -> Step:
 
 def _place(chat: Conversation) -> Step:
     if (order := chat.latest("place_order")) is not None:
+        if _error(order) == "CONFIRMATION_EXPIRED":
+            return [_call("preview_order")]
         return "Your order is placed." if "id" in order else "Nothing was ordered."
     if "place_order" not in chat.offered:
         return "There is nothing to confirm yet."

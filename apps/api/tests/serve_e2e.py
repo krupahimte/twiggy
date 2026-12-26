@@ -5,18 +5,23 @@ Run it from apps/api with: uv run python -m tests.serve_e2e
 
 import asyncio
 import os
+import time
 from unittest.mock import patch
+from uuid import UUID
 
 import uvicorn
 from alembic import command
 from seed.load_dataset import main as load_seed
-from sqlalchemy import make_url
+from sqlalchemy import make_url, text
+from starlette.responses import PlainTextResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from tests import genie
 from tests.conftest import ALEMBIC, SERVER, _admin
 from tests.helpers import REDIS_URL
 from tests.llm import FakeProviders
 from tests.test_config import REQUIRED
+from twiggy.db.session import create_owner_engine
 from twiggy.main import create_app
 
 DATABASE = "twiggy_e2e"
@@ -26,6 +31,64 @@ async def _create() -> None:
     # Left over from the last run, which was stopped rather than ended.
     await _admin(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)")
     await _admin(f"CREATE DATABASE {DATABASE}")
+
+
+class Trouble:
+    """The real API, plus two paths with which a browser test can cause trouble.
+
+    Both concern one order only, because other tests run at the same time.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.streams: dict[str, set[asyncio.Task[None]]] = {}
+        self.down_until: dict[str, float] = {}
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        match scope.get("path", "").split("/"):
+            case ["", "test", "expire", confirmation_id]:
+                await self._expire(UUID(confirmation_id))
+            case ["", "test", "cut", order_id, seconds]:
+                self.down_until[order_id] = time.monotonic() + float(seconds)
+                for stream in self.streams.get(order_id, set()):
+                    stream.cancel()
+            case ["", "events", "orders", order_id]:
+                await self._watch(order_id, scope, receive, send)
+                return
+            case _:
+                await self.app(scope, receive, send)
+                return
+        await PlainTextResponse("done")(scope, receive, send)
+
+    async def _watch(self, order_id: str, scope: Scope, receive: Receive, send: Send) -> None:
+        if time.monotonic() < self.down_until.get(order_id, 0):
+            await PlainTextResponse("down", status_code=503)(scope, receive, send)
+            return
+        stream = asyncio.create_task(self._follow(scope, receive, send))
+        streams = self.streams.setdefault(order_id, set())
+        streams.add(stream)
+        try:
+            # A cut stream ends without its last bytes, just as when the network fails.
+            await asyncio.wait([stream])
+        finally:
+            stream.cancel()
+            streams.discard(stream)
+
+    async def _follow(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    async def _expire(confirmation_id: UUID) -> None:
+        engine = create_owner_engine()
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE confirmations SET created_at = created_at - interval '3 minutes', "
+                    "expires_at = expires_at - interval '3 minutes' WHERE id = :id"
+                ),
+                {"id": confirmation_id},
+            )
+        await engine.dispose()
 
 
 def main() -> None:
@@ -50,7 +113,7 @@ def main() -> None:
     asyncio.run(load_seed())
     port = int(os.environ["E2E_API_PORT"])
     with patch("twiggy.main.create_http", FakeProviders(genie.answer).client):
-        uvicorn.run(create_app, factory=True, port=port, log_config=None)
+        uvicorn.run(lambda: Trouble(create_app()), factory=True, port=port, log_config=None)
 
 
 if __name__ == "__main__":

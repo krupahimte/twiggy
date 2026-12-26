@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { call, expect, readyUser, test } from "./fixtures";
+import { call, expect, readyUser, signUp, test } from "./fixtures";
 
 // Each reply takes several calls to the API, and an order takes a few seconds to arrive.
 test.describe.configure({ timeout: 90_000 });
@@ -200,4 +200,117 @@ test("the composer works by keyboard, and the chat survives a visit to the setti
   await expect(page.getByText("Sweet or savoury?")).toBeVisible();
   await page.getByRole("button", { name: "New chat" }).click();
   await expect(page.getByRole("heading", { name: "What do you feel like eating?" })).toBeVisible();
+});
+
+const strip = (page: Page) => page.getByRole("article", { name: "Your order", exact: true });
+
+/** Makes trouble in the test server, for one order or preview. */
+async function trouble(page: Page, path: string) {
+  expect((await page.request.post(`http://127.0.0.1:8100/test/${path}`)).ok()).toBe(true);
+}
+
+/** The preview on screen: asking again for the same cart gives the same one. */
+const previewId = async (page: Page): Promise<string> =>
+  (await (await call(page, "POST", "/orders/preview")).json()).confirmation_id;
+
+for (const [name, seconds] of [
+  ["a dropped connection", 0],
+  ["an API that is down for a moment", 5],
+] as const) {
+  test(`${name} while the food is cooking loses no update`, async ({ page }) => {
+    await readyUser(page);
+    await toPreview(page);
+    const connections: Promise<Record<string, string>>[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/events/")) connections.push(request.allHeaders());
+    });
+    await cards(page).getByRole("button", { name: "Confirm" }).click();
+    await expect(strip(page).getByText("Accepted by the restaurant")).toBeVisible(patient);
+    const [{ id }] = await orders(page);
+    await trouble(page, `cut/${id}/${seconds}`);
+    // Sooner than the page asks for the order by itself, so these come from the connection.
+    await expect(strip(page).getByText("Delivered")).toBeVisible(patient);
+    // The first connection starts from nothing, and the browser says where the next one goes on.
+    const resumed = (await Promise.all(connections)).map((headers) => headers["last-event-id"]);
+    expect(resumed[0]).toBeUndefined();
+    expect(resumed[1]).toBeTruthy();
+  });
+}
+
+test("a preview that expired during a slow chat orders nothing by button", async ({ page }) => {
+  await page.clock.install();
+  await readyUser(page);
+  await toPreview(page);
+  await trouble(page, `expire/${await previewId(page)}`);
+  // The card still thinks it has time left, but the API decides.
+  await cards(page).getByRole("button", { name: "Confirm" }).click();
+  const failed = page.getByRole("dialog", { name: "Your order was NOT placed" });
+  await expect(failed).toBeVisible(patient);
+  await failed.getByRole("button", { name: "Close" }).last().click();
+  expect(await orders(page)).toEqual([]);
+
+  await cards(page).getByRole("button", { name: "Preview again" }).click();
+  await expect(cards(page)).toHaveCount(2, patient);
+  const fresh = cards(page).last();
+  await expect(fresh.getByRole("button", { name: "Confirm" })).toBeVisible();
+  // And without a click, the card gives up by itself after two minutes.
+  await page.clock.fastForward(120_000);
+  await expect(fresh.getByRole("button", { name: "Preview again" })).toBeVisible();
+  await expect(fresh.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+});
+
+test("a yes to an expired preview gets a new preview, and its own yes orders", async ({ page }) => {
+  await readyUser(page);
+  await toPreview(page);
+  await trouble(page, `expire/${await previewId(page)}`);
+  await say(page, "yes");
+  await expect(cards(page)).toHaveCount(2, patient);
+  expect(await orders(page)).toEqual([]);
+  await say(page, "yes");
+  await expect(page.getByText("Your order is placed.")).toBeVisible(patient);
+  expect(await orders(page)).toHaveLength(1);
+});
+
+test("a model that never finishes is stopped, and the chat goes on", async ({ page }) => {
+  await readyUser(page);
+  await say(page, "search for ever");
+  await expect(page.getByText("I'm not finished. How shall I go on?")).toBeVisible(patient);
+  // Eight steps, and the last one is for the answer.
+  await expect(page.getByRole("log").locator("details")).toHaveCount(7);
+  await say(page, "something nice");
+  await expect(page.getByText("Sweet or savoury?")).toBeVisible(patient);
+});
+
+test("a new user is led from an empty profile to the first order", async ({ page }) => {
+  await signUp(page);
+  await page.goto("/chat");
+  await expect(page.getByRole("link", { name: "Finish your profile" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message Genie" })).toBeDisabled();
+  // Genie knows no diet or allergies yet, so not even a request past the page may start it.
+  const csrf = (await page.context().cookies()).find(({ name }) => name === "twg_csrf")?.value;
+  const refused = await page.request.post("/api/agent/stream", {
+    data: { messages: [{ id: "1", role: "user", parts: [{ type: "text", text: "hi" }] }] },
+    headers: { "X-CSRF-Token": csrf ?? "" },
+  });
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).error.code).toBe("AUTH_PROFILE_REQUIRED");
+  expect((await (await call(page, "GET", "/tokens")).json()).items).toEqual([]);
+
+  // Only what the API insists on: no address and no budget.
+  await call(page, "PATCH", "/me/profile", { diet: "veg", allergens: [], city: "Pune" });
+  await page.goto("/chat");
+  await say(page, "spicy paneer under ₹300");
+  const second = page.getByRole("log").getByRole("button", { name: /^Add / }).nth(1);
+  await second.click(patient);
+  await expect(page.getByText("Add your delivery address in the settings first.")).toBeVisible(
+    patient,
+  );
+  await expect(cartOf(page).getByText("1 item")).toBeVisible();
+  await expect(cards(page)).toHaveCount(0);
+
+  await call(page, "PATCH", "/me/profile", { address: "1 Test Street" });
+  await say(page, "Preview my order");
+  await cards(page).getByRole("button", { name: "Confirm" }).click(patient);
+  await expect(cards(page).getByText("Order placed")).toBeVisible(patient);
+  expect(await orders(page)).toHaveLength(1);
 });

@@ -1,0 +1,85 @@
+import {
+  AgentCompletionResponseSchema,
+  ErrorResponseSchema,
+  MeResponseSchema,
+  TokenCreatedResponseSchema,
+} from "@twiggy/schemas";
+import type { z } from "zod";
+import type { Ask } from "./model.ts";
+import { SAY, TurnError } from "./turn.ts";
+
+export const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
+/** The API refused. `response` can be passed on to the browser, which knows the format. */
+export class Refused extends TurnError {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(message);
+  }
+}
+
+async function send<T>(path: string, answer: z.ZodType<T>, init: RequestInit): Promise<T> {
+  const response = await fetch(API + path, { cache: "no-store", redirect: "error", ...init });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = ErrorResponseSchema.safeParse(body);
+    throw new Refused(error.data?.error.message ?? SAY.failed, response.status, body);
+  }
+  return answer.parse(body);
+}
+
+const json = (method: string, headers: HeadersInit, body?: unknown): RequestInit => ({
+  method,
+  headers: { ...Object.fromEntries(new Headers(headers)), "content-type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+export interface Pass {
+  token: string;
+  revoke: () => Promise<void>;
+}
+
+/**
+ * Gets an access token for one message, in the name of whoever sent it.
+ *
+ * The API checks the visitor's cookie and CSRF token for this, so another website can't make the
+ * browser talk to Genie either.
+ */
+export async function borrowToken(visitor: Headers): Promise<Pass> {
+  const headers = {
+    cookie: visitor.get("cookie") ?? "",
+    "x-csrf-token": visitor.get("x-csrf-token") ?? "",
+    "x-client-name": "genie-web",
+  };
+  const label = `genie-chat-${crypto.randomUUID()}`;
+  const { id, token } = await send(
+    "/api/v1/tokens",
+    TokenCreatedResponseSchema,
+    json("POST", headers, { label }),
+  );
+  return {
+    token,
+    async revoke() {
+      const response = await fetch(`${API}/api/v1/tokens/${id}`, { method: "DELETE", headers });
+      if (!response.ok) throw new Error(`token not revoked: HTTP ${response.status}`);
+    },
+  };
+}
+
+export const me = (token: string) =>
+  send("/api/v1/me", MeResponseSchema, { headers: { authorization: `Bearer ${token}` } });
+
+export const askRouter =
+  (token: string, secret = process.env.PROXY_SECRET): Ask =>
+  (body, signal) =>
+    send("/internal/agent/complete", AgentCompletionResponseSchema, {
+      ...json(
+        "POST",
+        { authorization: `Bearer ${token}`, ...(secret && { "x-proxy-secret": secret }) },
+        body,
+      ),
+      signal,
+    });

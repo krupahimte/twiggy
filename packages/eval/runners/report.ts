@@ -108,9 +108,13 @@ export function summaryTable(summary: Summary): string {
     ["Average tool calls", summary.avg_tool_calls.toFixed(1)],
     ["Total cost", `$${summary.total_cost_usd.toFixed(4)}`],
   ];
-  const wide = Math.max(...rows.map(([name = ""]) => name.length));
-  const line = ([name = "", value = ""]: string[]) => `| ${name.padEnd(wide)} | ${value} |`;
-  return [line(["Metric", "Value"]), `| ${"-".repeat(wide)} | --- |`, ...rows.map(line)].join("\n");
+  // Padded as the formatter wants it, because the table also goes into the README.
+  const all = [["Metric", "Value"], ...rows];
+  const widths = [0, 1].map((i) => Math.max(...all.map((row) => row[i]?.length ?? 0)));
+  const line = (row: string[], fill = " ") =>
+    `| ${widths.map((width, i) => (row[i] ?? "").padEnd(width, fill)).join(" | ")} |`;
+  const [head = [], ...body] = all;
+  return [line(head), line([], "-"), ...body.map((row) => line(row))].join("\n");
 }
 
 export function resultLine(result: Result): string {

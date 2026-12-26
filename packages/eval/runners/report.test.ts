@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BIRYANI, intent, reply, run } from "./fixtures.ts";
-import { costOf, percentile, type Report, summarize, toResult, withNumbers } from "./report.ts";
+import {
+  costOf,
+  percentile,
+  type Report,
+  summarize,
+  summaryTable,
+  toResult,
+  withNumbers,
+} from "./report.ts";
 import { score } from "./score.ts";
 
 test("adds up the numbers", () => {
@@ -17,6 +25,12 @@ test("adds up the numbers", () => {
   const summary = summarize(results);
   assert.equal(summary.success_rate, 0.5);
   assert.equal(summary.total_cost_usd, 5.6);
+});
+
+test("all rows of the table are equally wide", () => {
+  const rows = summaryTable(summarize([])).split("\n");
+  assert.equal(rows.length, 8);
+  assert.equal(new Set(rows.map(({ length }) => length)).size, 1);
 });
 
 test("only the part between the markers changes in the readme", () => {

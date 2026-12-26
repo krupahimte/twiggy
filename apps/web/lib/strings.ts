@@ -134,15 +134,91 @@ export const t = {
   },
 
   chat: {
-    title: "New chat",
+    title: "Chat with Genie",
+    new: "New chat",
     emptyTitle: "What do you feel like eating?",
-    emptyHint: "Soon you can ask for things like:",
+    emptyHint: "Say it in your own words, or start with one of these:",
     examples: ["Paneer tikka under ₹250", "Two masala dosas, not spicy", "A light Jain dinner"],
     composer: "Message Genie",
-    composerPlaceholder: "Genie can't take messages yet",
+    composerPlaceholder: "Spicy paneer under ₹300",
+    composerEditing: "What should I change?",
     send: "Send",
-    notYetBefore: "Until then, order through your own AI assistant. ",
-    notYetLink: "Create an access token",
+    stop: "Stop",
+    log: "Conversation",
+    thinking: "Thinking…",
+    failed: "Something went wrong. Try again in a moment.",
+    goOn: "Go on",
+    askPreview: "Preview my order",
+    you: "You:",
+    genie: "Genie:",
+  },
+
+  trace: {
+    names: {
+      search_restaurants: "Search restaurants",
+      get_menu: "Read the menu",
+      view_cart: "Check the cart",
+      add_to_cart: "Add to cart",
+      update_cart_item: "Change quantity",
+      remove_from_cart: "Remove from cart",
+      preview_order: "Preview the order",
+      place_order: "Place the order",
+      track_order: "Check the order",
+      cancel_order: "Cancel the order",
+      show_dishes: "Pick dishes to show",
+    } as Record<string, string>,
+    states: { running: "Running", done: "Done", refused: "Didn't work", stopped: "Stopped" },
+    tool: "Tool",
+    input: "Sent",
+    output: "Result",
+    noAnswer: "No answer",
+    ms: (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`),
+  },
+
+  choices: {
+    add: "Add",
+    addLabel: (name: string) => `Add ${name}`,
+    // By position, because a restaurant writes the name and could hide a request in it.
+    pick: ["Add the first one", "Add the second one", "Add the third one"],
+  },
+
+  block: {
+    title: "I can't add this",
+    suggest: "Show me something similar that fits",
+  },
+
+  order: {
+    review: "Review your order",
+    from: "From",
+    delivery: "Delivery",
+    toSaved: "To your saved address",
+    eta: (minutes: number) => `About ${minutes} min`,
+    total: "Total",
+    times: (n: number) => `${n} ×`,
+    edit: "Edit",
+    confirm: "Confirm",
+    large: (total: string, cap: string) =>
+      `${total} is more than ${cap}, so we ask twice before we order.`,
+    confirmLarge: (total: string) => `Yes, order for ${total}`,
+    placed: "Order placed",
+    expired: "This preview has expired. Nothing was ordered.",
+    replaced: "There's a newer preview below.",
+    changed: "Your cart has changed since this preview.",
+    again: "Preview again",
+    failedTitle: "Your order was NOT placed",
+    unknownTitle: "We don't know if your order went through",
+    unknownHint:
+      "We lost the connection before the answer came. Trying again is safe: you can't be charged for the same order twice.",
+    status: {
+      PLACED: "Order placed",
+      ACCEPTED: "Accepted by the restaurant",
+      PREPARING: "Being prepared",
+      OUT_FOR_DELIVERY: "On its way",
+      DELIVERED: "Delivered",
+      CANCELLED: "Cancelled",
+    },
+    label: "Your order",
+    arrives: (time: string) => `Arrives around ${time}`,
   },
 
   cart: {
@@ -161,7 +237,6 @@ export const t = {
     more: (name: string) => `One more ${name}`,
     fewer: (name: string) => `One less ${name}`,
     quantity: (name: string, n: number) => `${name}: ${n}`,
-    placeElsewhere: "To place this order, ask your AI assistant to preview it.",
   },
 
   dish: {

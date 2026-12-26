@@ -43,7 +43,9 @@ export interface CartPanelProps {
   onQuantity: (id: string, quantity: number) => void;
   onRemove: (id: string) => void;
   onClear: () => void;
-  onPreview?: () => void;
+  onPreview: () => void;
+  /** Genie is busy, so it cannot take the request yet. */
+  previewOff?: boolean;
 }
 
 export function CartPanel({
@@ -54,6 +56,7 @@ export function CartPanel({
   onRemove,
   onClear,
   onPreview,
+  previewOff = false,
 }: CartPanelProps) {
   const [asking, setAsking] = useState<"asking" | "clearing" | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -115,13 +118,14 @@ export function CartPanel({
               <span>{t.cart.subtotal}</span>
               <Price>{rupees(cart.subtotal_paise)}</Price>
             </p>
-            {onPreview ? (
-              <Button variant="primary" size="lg" onClick={onPreview}>
-                {t.cart.preview}
-              </Button>
-            ) : (
-              <p className="text-small text-muted">{t.cart.placeElsewhere}</p>
-            )}
+            <Button
+              variant="primary"
+              size="lg"
+              aria-disabled={previewOff || undefined}
+              onClick={() => !previewOff && onPreview()}
+            >
+              {t.cart.preview}
+            </Button>
           </div>
         </>
       )}

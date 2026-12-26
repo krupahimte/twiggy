@@ -3,6 +3,9 @@ import {
   CartResponseSchema,
   type LoginRequest,
   MeResponseSchema,
+  OrderDetailSchema,
+  OrderPageSchema,
+  type OrderPlaceRequest,
   type ProfilePatchRequest,
   ProfileResponseSchema,
   type SignupRequest,
@@ -18,7 +21,7 @@ import { ApiError, errorFrom, unreachable } from "./errors";
 const TIMEOUT_MS = 30_000;
 const Nothing = z.undefined();
 
-function csrfToken(): string {
+export function csrfToken(): string {
   return /(?:^|;\s*)twg_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? "";
 }
 
@@ -27,8 +30,9 @@ async function send<T>(
   path: string,
   answer: z.ZodType<T>,
   body?: unknown,
+  extra: Record<string, string> = {},
 ): Promise<T> {
-  const headers = new Headers({ "X-Client-Name": "genie-web" });
+  const headers = new Headers({ "X-Client-Name": "genie-web", ...extra });
   if (method !== "GET") headers.set("X-CSRF-Token", csrfToken());
   if (body !== undefined) headers.set("Content-Type", "application/json");
   let response: Response;
@@ -68,4 +72,14 @@ export const api = {
     send("PATCH", `/cart/items/${id}`, CartResponseSchema, body),
   removeCartItem: (id: string) => send("DELETE", `/cart/items/${id}`, Nothing),
   clearCart: () => send("DELETE", "/cart", Nothing),
+  /** The newest order that is still on its way, or null. */
+  activeOrder: async () => {
+    const query = "status=PLACED,ACCEPTED,PREPARING,OUT_FOR_DELIVERY&limit=1";
+    return (await send("GET", `/orders?${query}`, OrderPageSchema)).items[0] ?? null;
+  },
+  // Trying the same preview again sends the same key, so it can never order twice.
+  placeOrder: (body: OrderPlaceRequest) =>
+    send("POST", "/orders/place", OrderDetailSchema, body, {
+      "X-Idempotency-Key": `web:${body.confirmation_id}`,
+    }),
 };

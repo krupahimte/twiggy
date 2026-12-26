@@ -43,7 +43,8 @@ test("sign up, onboard, see the empty chat, and see a new token once", async ({
   await expect(cart.getByText("Your cart is empty. Tell Genie what you'd like.")).toBeVisible();
   await expect(page.getByText(email)).toBeVisible();
 
-  await page.getByRole("link", { name: "Create an access token" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("link", { name: "Access tokens" }).click();
   await expect(page.getByText("Generate a bearer token to use Genie")).toBeVisible();
   await page.getByRole("button", { name: "Generate new" }).click();
   await page.getByLabel("Name").fill("claude-desktop");

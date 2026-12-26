@@ -3,10 +3,13 @@
 import { rupees } from "@/lib/format";
 import { useCart, useCartChanges } from "@/lib/queries";
 import { t } from "@/lib/strings";
-import { CartFailed, CartPanel, CartSkeleton } from "./CartPanel";
+import { CartFailed, CartPanel, type CartPanelProps, CartSkeleton } from "./CartPanel";
 
 /** The cart panel with the user's own cart in it. */
-export function LiveCart() {
+export function LiveCart({
+  onPreview,
+  previewOff,
+}: Pick<CartPanelProps, "onPreview" | "previewOff">) {
   const cart = useCart();
   const { change, remove, clear } = useCartChanges();
   if (cart.data) {
@@ -22,6 +25,8 @@ export function LiveCart() {
         onQuantity={(id, quantity) => change.mutate({ id, quantity })}
         onRemove={(id) => remove.mutate(id)}
         onClear={() => clear.mutate()}
+        onPreview={onPreview}
+        previewOff={previewOff}
       />
     );
   }

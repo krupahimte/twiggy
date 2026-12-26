@@ -11,6 +11,10 @@ export function day(iso: string): string {
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(iso));
 }
 
+export function time(date: Date): string {
+  return new Intl.DateTimeFormat("en-IN", { timeStyle: "short" }).format(date);
+}
+
 const MAX_PAISE = 2_147_483_647;
 
 /** Reads an amount in whole rupees, or returns null if it is not one the API accepts. */

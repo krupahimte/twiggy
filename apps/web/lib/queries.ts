@@ -6,16 +6,33 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { ProfilePatchRequest } from "@twiggy/schemas";
+import {
+  type OrderSummary,
+  type ProfilePatchRequest,
+  StatusChangedEventSchema,
+} from "@twiggy/schemas";
+import { useCallback, useEffect } from "react";
 import { api } from "@/lib/api-client/client";
 import { ApiError } from "@/lib/api-client/errors";
 
 const ME = ["me"];
 const CART = ["cart"];
 const TOKENS = ["tokens"];
+const ACTIVE_ORDER = ["orders", "active"];
 
 const isUnreachable = (error: unknown) => error instanceof ApiError && error.unreachable;
 export const isSignedOut = (error: unknown) => error instanceof ApiError && error.signedOut;
+
+/** Asking who is signed in fails too then, and that makes the app shell say the session ended. */
+export function useRecheckSession() {
+  const client = useQueryClient();
+  return useCallback(
+    (error: unknown) => {
+      if (isSignedOut(error)) void client.invalidateQueries({ queryKey: ME });
+    },
+    [client],
+  );
+}
 
 export function createQueryClient(): QueryClient {
   // Asking who is signed in fails too, and that makes the app shell say the session ended.
@@ -76,6 +93,55 @@ export function useCartChanges() {
     remove: useMutation({ ...options, mutationFn: api.removeCartItem }),
     clear: useMutation({ ...options, mutationFn: api.clearCart }),
   };
+}
+
+/** For when something else changed the cart or placed an order, such as Genie. */
+export function useReloadCartAndOrder() {
+  const client = useQueryClient();
+  return useCallback(() => {
+    void client.invalidateQueries({ queryKey: CART });
+    void client.invalidateQueries({ queryKey: ACTIVE_ORDER });
+  }, [client]);
+}
+
+export const usePlaceOrder = () =>
+  useMutation({ mutationFn: api.placeOrder, onSettled: useReloadCartAndOrder() });
+
+/** The order that is on its way, with its status as it changes. */
+export function useActiveOrder() {
+  const client = useQueryClient();
+  const order = useQuery({
+    queryKey: ACTIVE_ORDER,
+    queryFn: api.activeOrder,
+    // Catches what the live updates missed, and takes a finished order away after a while.
+    refetchInterval: ({ state }) => (state.data ? 30_000 : false),
+  });
+  const id = order.data?.id;
+  useEffect(() => {
+    if (!id) return;
+    const events = new EventSource(`/events/orders/${id}`);
+    const show = (status: OrderSummary["status"]) =>
+      client.setQueryData<OrderSummary | null>(
+        ACTIVE_ORDER,
+        (now) => now && (now.id === id ? { ...now, status } : now),
+      );
+    events.addEventListener("status_changed", ({ data }) => {
+      const event = StatusChangedEventSchema.safeParse(JSON.parse(data));
+      if (event.success) show(event.data.status);
+    });
+    // The server has nothing more to say after these two.
+    for (const [name, status] of [
+      ["delivered", "DELIVERED"],
+      ["cancelled", "CANCELLED"],
+    ] as const) {
+      events.addEventListener(name, () => {
+        show(status);
+        events.close();
+      });
+    }
+    return () => events.close();
+  }, [client, id]);
+  return order;
 }
 
 export function useCreateToken() {

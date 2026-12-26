@@ -85,7 +85,8 @@ test("a session that ended says so and leads to sign in", async ({ page }) => {
 test("a session that ends while the page is open is noticed", async ({ page }) => {
   await readyUser(page);
   await call(page, "POST", "/auth/logout");
-  await page.getByRole("link", { name: "Create an access token" }).click();
+  await page.getByRole("textbox", { name: "Message Genie" }).fill("something nice");
+  await page.keyboard.press("Enter");
   await expect(page.getByText("You've been signed out")).toBeVisible();
 });
 

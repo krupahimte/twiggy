@@ -46,3 +46,8 @@ out/
 .vscode/
 .idea/
 *.swp
+
+# Web app build and test output
+next-env.d.ts
+playwright-report/
+test-results/

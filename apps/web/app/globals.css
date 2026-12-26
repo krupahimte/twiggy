@@ -1,0 +1,111 @@
+@import "tailwindcss" source("..");
+@import "@twiggy/schemas/tokens.css";
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply bg-bg font-sans text-body text-default antialiased;
+  }
+
+  ::selection {
+    background: var(--color-primary-muted);
+    color: var(--text-color-strong);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Headings that receive focus only so that screen readers continue from there. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
+  button:not(:disabled, [aria-disabled="true"]),
+  label:has(input:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@utility field {
+  @apply w-full rounded-md border border-strong bg-bg px-3 text-body text-default caret-primary;
+  transition: border-color var(--duration-fast);
+
+  &::placeholder {
+    @apply text-muted;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+  &:focus-visible {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+  &:disabled {
+    @apply bg-surface-1 text-muted;
+  }
+}
+
+@utility skeleton {
+  @apply rounded-sm bg-surface-2;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+@utility enter-fade {
+  animation: fade var(--duration-base) var(--ease-enter);
+}
+
+@utility enter-up {
+  animation: up var(--duration-base) var(--ease-enter);
+}
+
+@utility enter-left {
+  animation: left var(--duration-base) var(--ease-enter);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes up {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+@keyframes left {
+  from {
+    translate: -100% 0;
+  }
+}
+
+/* biome-ignore-start lint/complexity/noImportantStyles: this has to win over every component. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: see above. */

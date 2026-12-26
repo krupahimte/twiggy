@@ -20,10 +20,17 @@ import {
   type ProfilePatchRequest,
   ProfileResponseSchema,
   type SignupRequest,
+  type SttProvider,
   TokenCreatedResponseSchema,
   type TokenCreateRequest,
   TokenListResponseSchema,
+  type TtsProvider,
   UserSummarySchema,
+  VoiceConfirmResponseSchema,
+  type VoiceEndReason,
+  VoicePhrasesResponseSchema,
+  VoiceSessionResponseSchema,
+  VoiceTranscriptResponseSchema,
 } from "@twiggy/schemas";
 import { z } from "zod";
 import { t } from "@/lib/strings";
@@ -42,16 +49,20 @@ async function send<T>(
   answer: z.ZodType<T>,
   body?: unknown,
   extra: Record<string, string> = {},
+  keepalive = false,
 ): Promise<T> {
   const headers = new Headers({ "X-Client-Name": "genie-web", ...extra });
   if (method !== "GET") headers.set("X-CSRF-Token", csrfToken());
-  if (body !== undefined) headers.set("Content-Type", "application/json");
+  const raw = body instanceof Blob;
+  if (raw) headers.set("Content-Type", body.type);
+  else if (body !== undefined) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: raw ? body : body === undefined ? undefined : JSON.stringify(body),
+      keepalive,
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -94,6 +105,23 @@ export const api = {
     send("POST", "/orders/place", OrderDetailSchema, body, {
       "X-Idempotency-Key": `web:${body.confirmation_id}`,
     }),
+
+  voicePhrases: () => send("GET", "/voice/phrases", VoicePhrasesResponseSchema),
+  startVoice: (stt: SttProvider, tts: TtsProvider) =>
+    send("POST", "/voice/sessions", VoiceSessionResponseSchema, {
+      stt_provider: stt,
+      tts_provider: tts,
+    }),
+  /** Also when the page is about to go. */
+  endVoice: (id: string, reason: VoiceEndReason) =>
+    send("POST", `/voice/sessions/${id}/end`, Nothing, { ended_reason: reason }, {}, true),
+  confirmVoice: (transcript: string, confirmation: string) =>
+    send("POST", "/voice/confirm", VoiceConfirmResponseSchema, {
+      transcript,
+      pending_confirmation_id: confirmation,
+    }),
+  transcribe: (sound: Blob) =>
+    send("POST", "/voice/stt-fallback", VoiceTranscriptResponseSchema, sound),
 
   invite: (token: string) =>
     send("GET", `/groups/by-token/${encodeURIComponent(token)}`, GroupInviteResponseSchema),

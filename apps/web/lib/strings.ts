@@ -384,4 +384,56 @@ export const t = {
       signIn: "Sign in instead",
     },
   },
+
+  voice: {
+    title: "Voice",
+    start: "Talk to Genie",
+    opening: "Turning on the microphone",
+    phase: { listening: "Listening", thinking: "Thinking", speaking: "Speaking" },
+    missed: "Didn't catch that",
+    micOn: "Mic on",
+    micOff: "Mic off",
+    micOnLabel: "Microphone is on",
+    micOffLabel: "Microphone is off",
+    firstRun: "Just speak. Try: “order two masala dosas”",
+    noSpeech: "Voice disabled",
+    noSpeechHint: "This browser can't speak. You'll hear a chime instead.",
+    mute: "Mute mic",
+    unmute: "Unmute mic",
+    stop: "Stop",
+    toText: "Switch to text",
+
+    confirmTitle: "Confirm?",
+    confirmHow: (phrases: string[]) =>
+      `Say ${phrases.map((phrase) => `“${phrase}”`).join(" or ")} to place the order, “edit” to change it.`,
+    askSpoken: (phrase: string) => `Say ${phrase} to place the order, or edit to change it.`,
+    sayAgain: "Say it once more.",
+    large: (total: string, cap: string) =>
+      `This is more than ${cap}. For ${total}, please confirm once more.`,
+    whatChange: "What should I change?",
+    placed: "Your order is placed.",
+    preview: (dishes: string, place: string, total: string, eta: number) =>
+      `${dishes}, from ${place}. ${total}, in about ${eta} minutes.`,
+    rupees: (amount: string) => `${amount} rupees`,
+    and: "and",
+    groupStarted: "Your group is ready. The link for your friends is in the chat.",
+
+    denied: "Allow microphone access in your browser settings to use voice. You can still type.",
+    noMic: "We can't find a microphone. You can still type.",
+    unsupported: "This browser can't do voice. You can still type.",
+    broken: "Voice doesn't work right now. You can still type.",
+    timedOut: "It was quiet for a while, so voice mode ended.",
+    dismiss: "OK",
+
+    enable: "Voice mode",
+    enableHint:
+      "Shows the microphone in the chat. Your browser turns speech into text, and may use its maker's servers for that. If it can't, we send your speech to Groq. We never store any sound.",
+    choice: "Genie's voice",
+    choiceHint: "Which voices there are depends on your browser.",
+    choices: { default: "Automatic", female: "Female", male: "Male" },
+    phrases: "Words that place an order",
+    phrasesHint: "Only these, said alone while Genie asks, place an order by voice.",
+    silence: "End voice mode after silence",
+    seconds: (n: number) => `${n} seconds`,
+  },
 };

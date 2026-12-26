@@ -1,0 +1,10 @@
+# Nothing goes into an image unless it is listed here, so no .env file can slip in.
+*
+!pyproject.toml
+!uv.lock
+!apps/api
+!packages/schemas/python
+!packages/dataset
+**/__pycache__
+**/.env*
+**/*_cache

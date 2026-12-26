@@ -128,3 +128,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait --wait-timeout 300 api
+      - name: The API answers and the restaurants are loaded
+        run: |
+          curl --silent --fail-with-body --retry 10 --retry-all-errors --max-time 5 \
+            --header "X-Eval-Secret: $(sed -n 's/^EVAL_SERVICE_SECRET=//p' .env.example)" \
+            --json '{"diet": "veg", "allergens": [], "city": "Pune", "budget_paise": 50000}' \
+            http://127.0.0.1:8000/api/v1/eval/tokens | jq --raw-output .token > token
+          curl --silent --fail-with-body --oauth2-bearer "$(cat token)" \
+            "http://127.0.0.1:8000/api/v1/restaurants?city=Pune" | jq --exit-status '.items | length > 0'

@@ -1,8 +1,33 @@
 services:
+  # Brings the database up to date and loads the restaurants, then ends.
+  setup:
+    build: &api-image
+      context: .
+      dockerfile: infra/api.Dockerfile
+    command: sh -c "alembic upgrade head && python -m seed.load_dataset"
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://postgres@postgres:5432/twiggy
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
-    image: busybox:1
-    command: sh -c 'echo "api not implemented yet" && exec sleep infinity'
-    init: true
+    build: *api-image
+    # The example's placeholders are enough for local use. A .env file replaces them.
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://app@postgres:5432/twiggy
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -14,6 +39,7 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres-init.sql:/docker-entrypoint-initdb.d/app-role.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "twiggy"]
       interval: 5s

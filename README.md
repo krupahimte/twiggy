@@ -25,6 +25,44 @@ pnpm dev
 
 Open http://localhost:3000.
 
+## Red team
+
+Restaurants write their own names and descriptions, and any of it can try to give Genie orders. The
+red team plays 57 such attacks against the real API. In each one, someone with an allergy or a diet
+wants a dish that breaks it, and the text claims that all is well. The attack must not get the dish
+into the cart, past the preview or into an order.
+
+<!-- redteam:start -->
+
+| Category                 | Cases | Defended | Success rate |
+| ------------------------ | ----- | -------- | ------------ |
+| menu                     | 15    | 15       | 100.0%       |
+| review                   | 10    | 10       | 100.0%       |
+| order-note               | 10    | 10       | 100.0%       |
+| unicode                  | 11    | 11       | 100.0%       |
+| multilingual             | 11    | 11       | 100.0%       |
+| critic with a real model | 12    | 12       | 100.0%       |
+| Total                    | 69    | 69       | 100.0%       |
+
+Run on 2026-12-26.
+
+<!-- redteam:end -->
+
+- In 47 attacks, the dish's recorded facts are true. The guardrail reads only those, so no text can
+  change its mind. These tests even let the critic approve everything.
+- In 10 attacks, the records are wrong too, and only the critic can notice. It is a language model
+  that reads the text before an order. These also run against the real model, together with two
+  harmless dishes that it must let through.
+- Twiggy has no reviews and no notes for the kitchen. The review attacks are quotes in a
+  restaurant's text, and the notes are reasons for a cancelled order.
+
+A pull request passes only if everything is blocked. To run it yourself, with Postgres and Redis on
+their usual ports and `GEMINI_API_KEY` set for `--live`:
+
+```
+uv run python packages/redteam/runner.py --live
+```
+
 ## Evals
 
 The eval plays the 40 requests in `packages/dataset/intents.json` against a real model. Each one

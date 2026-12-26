@@ -1,4 +1,4 @@
-import type { DishResponse, RestaurantSummary } from "@twiggy/schemas";
+import type { AgentTurnCall, DishResponse, RestaurantSummary } from "@twiggy/schemas";
 import { dynamicTool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { Approval } from "./confirm.ts";
@@ -90,6 +90,8 @@ export interface TurnTools {
   /** What the model may see in this turn. */
   active: string[];
   ms: Record<string, number>;
+  /** What ran, with the full answers. The model gets them shortened, always in the same way. */
+  calls: AgentTurnCall[];
   /** Waits until no order is on its way any more. */
   settled: () => Promise<unknown>;
 }
@@ -103,27 +105,35 @@ export function turnTools(
 ): TurnTools {
   const seen = new Seen(messages);
   const ms: Record<string, number> = {};
+  const calls: AgentTurnCall[] = [];
   let placing: Promise<unknown> = Promise.resolve();
 
-  const timed = async (id: string, work: () => Promise<unknown>) => {
-    const start = now();
-    try {
-      return await work();
-    } finally {
-      ms[id] = Math.round(now() - start);
-    }
+  /** Whoever has a group's link can join, so it goes to the user only. */
+  const withoutLink = (output: unknown): unknown => {
+    const { structuredContent } = (output ?? {}) as { structuredContent?: unknown };
+    if (!structuredContent || typeof structuredContent !== "object") return structuredContent;
+    const { share_url: link, ...rest } = structuredContent as Record<string, unknown>;
+    return link ? { ...rest, share_url: "Shown to the user as a card." } : structuredContent;
   };
   // Whatever a tool returns goes through here, also when an old conversation is sent again.
   const toModelOutput = ({ output }: { output: unknown }) => {
-    let { structuredContent } = (output ?? {}) as { structuredContent?: unknown };
-    if (structuredContent && typeof structuredContent === "object") {
-      // Whoever has the link can join, so it goes to the user only.
-      const { share_url: link, ...rest } = structuredContent as Record<string, unknown>;
-      if (link) structuredContent = { ...rest, share_url: "Shown to the user as a card." };
-    }
+    const structuredContent = withoutLink(output);
     return outcomeOf(output).ok
       ? { type: "text" as const, value: asData(structuredContent) }
       : { type: "error-text" as const, value: asData(structuredContent) };
+  };
+  const timed = async (name: string, input: unknown, id: string, work: () => Promise<unknown>) => {
+    const start = now();
+    // A call that throws has no answer, and the model is told only that it failed.
+    let result: AgentTurnCall["result"] = null;
+    try {
+      const output = await work();
+      result = (withoutLink(output) ?? null) as AgentTurnCall["result"];
+      return output;
+    } finally {
+      ms[id] = Math.round(now() - start);
+      calls.push({ name, arguments: input as AgentTurnCall["arguments"], result, ms: ms[id] });
+    }
   };
 
   const tools: ToolSet = {};
@@ -135,7 +145,7 @@ export function turnTools(
       inputSchema: original.inputSchema,
       toModelOutput,
       execute: (input, options) =>
-        timed(options.toolCallId, async () => {
+        timed(name, input, options.toolCallId, async () => {
           let given = input;
           let call = options;
           if (name === PLACE_ORDER) {
@@ -167,7 +177,7 @@ export function turnTools(
     inputSchema: ShowDishesSchema,
     toModelOutput,
     execute: (input, { toolCallId }) =>
-      timed(toolCallId, async () => {
+      timed(SHOW_DISHES, input, toolCallId, async () => {
         const { message, dish_ids: ids } = ShowDishesSchema.parse(input);
         const dishes = [...new Set(ids)].map((id) => seen.choice(id));
         if (dishes.includes(null)) {
@@ -180,5 +190,5 @@ export function turnTools(
   const active = Object.keys(tools).filter(
     (name) => name !== PLACE_ORDER || approval.state === "given",
   );
-  return { tools, active, ms, settled: () => placing };
+  return { tools, active, ms, calls, settled: () => placing };
 }

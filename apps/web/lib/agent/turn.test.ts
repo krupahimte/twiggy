@@ -299,3 +299,51 @@ test("the token stays until an order on its way has arrived", async () => {
   assert.deepEqual(events, ["placed"]);
   assert.equal(done(), 1);
 });
+
+test("a spoken yes orders nothing here, however often it is said", async () => {
+  for (const said of [[user("yes")], [user("yes"), SHOWN, user("confirm")]]) {
+    const { names, asked } = await turn([SHOWN, ...said], ["Look at the card."], { spoken: true });
+    assert.deepEqual(names, []);
+    assert.ok(!offered(asked[0] as never).includes("place_order"));
+  }
+});
+
+test("a spoken turn can be played again from its record", async () => {
+  const messages = [user("spicy paneer under ₹300")];
+  const first = await turn(messages, FIND, { spoken: true });
+  const log = first.log;
+  assert.ok(log);
+  assert.equal(log.user_message, "spicy paneer under ₹300");
+  assert.equal(log.system_prompt, first.asked[0]?.system);
+  assert.deepEqual(log.tool_definitions, first.asked[0]?.tools);
+  assert.deepEqual(
+    log.tool_calls.map(({ name }) => name),
+    ["search_restaurants", "get_menu", "show_dishes"],
+  );
+  // The model makes the recorded calls, and the shop gives the recorded answers.
+  const recorded = (name: string) => {
+    const call = log.tool_calls.find((one) => one.name === name);
+    return good(call?.result);
+  };
+  const again = await turn(
+    messages,
+    log.tool_calls.map((call) => [
+      { tool: call.name, with: call.arguments as Record<string, unknown> },
+    ]),
+    {
+      spoken: true,
+      answers: {
+        search_restaurants: () => recorded("search_restaurants"),
+        get_menu: () => recorded("get_menu"),
+        ...Object.fromEntries(
+          log.tool_definitions
+            .filter(({ name }) => !["search_restaurants", "get_menu", "show_dishes"].includes(name))
+            .map(({ name }) => [name, () => good({})]),
+        ),
+      },
+    },
+  );
+  const same = (one: typeof log | null) =>
+    one && { ...one, tool_calls: one.tool_calls.map((call) => ({ ...call, ms: 0 })) };
+  assert.deepEqual(same(again.log), same(log));
+});

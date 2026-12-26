@@ -1,6 +1,7 @@
 import {
   AgentCompletionResponseSchema,
   AgentMemoriesResponseSchema,
+  type AgentTurnLogRequest,
   ErrorResponseSchema,
   MeResponseSchema,
   TokenCreatedResponseSchema,
@@ -92,6 +93,17 @@ export const askRouter =
       ...internal(token, body),
       signal,
     });
+
+/** Keeps a spoken turn. The user has their answer already, so a failure is only for us to know. */
+export async function keepTurn(token: string, turn: AgentTurnLogRequest): Promise<void> {
+  try {
+    const init = { ...internal(token, turn), signal: AbortSignal.timeout(RECALL_MS) };
+    const response = await fetch(`${API}/internal/agent/turns`, init);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  } catch (error) {
+    console.error("agent_turn_not_kept", String(error));
+  }
+}
 
 /** The user's past orders that fit how this chat began. Genie also works without them. */
 export async function recall(token: string, messages: GenieMessage[]): Promise<string[]> {

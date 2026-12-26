@@ -14,8 +14,8 @@ const SENT_MESSAGES = 40;
 const transport = new DefaultChatTransport<GenieMessage>({
   api: "/api/agent/stream",
   headers: () => ({ "X-CSRF-Token": csrfToken() }),
-  prepareSendMessagesRequest: ({ messages }) => ({
-    body: { messages: messages.slice(-SENT_MESSAGES) },
+  prepareSendMessagesRequest: ({ id, messages, body }) => ({
+    body: { ...body, chat_id: id, messages: messages.slice(-SENT_MESSAGES) },
   }),
   fetch: async (url, init) => {
     let response: Response;
@@ -40,7 +40,10 @@ const GenieContext = createContext<Genie | null>(null);
 /** Holds the conversation, so that it survives a visit to the settings. */
 export function GenieProvider({ children }: { children: ReactNode }) {
   const onError = useRecheckSession();
-  const start = useCallback(() => new Chat<GenieMessage>({ transport, onError }), [onError]);
+  const start = useCallback(
+    () => new Chat<GenieMessage>({ id: crypto.randomUUID(), transport, onError }),
+    [onError],
+  );
   const [chat, setChat] = useState(start);
   const genie = useMemo(
     () => ({

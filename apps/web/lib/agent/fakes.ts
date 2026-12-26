@@ -2,6 +2,7 @@
 import type {
   AgentCompletionRequest,
   AgentCompletionResponse,
+  AgentTurnLogRequest,
   DishResponse,
   OrderPreviewResponse,
   ProfileResponse,
@@ -10,6 +11,7 @@ import { dynamicTool, jsonSchema, readUIMessageStream, type ToolSet } from "ai";
 import type { GenieMessage } from "./messages.ts";
 import { routerModel } from "./model.ts";
 import { runTurn } from "./turn.ts";
+import { type Asked, turnLog } from "./turn-log.ts";
 
 export const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -149,28 +151,35 @@ export async function turn(
     signal = new AbortController().signal,
     turnMs = 5_000,
     memories = [] as string[],
+    spoken = false,
   } = {},
 ) {
   const { tools, calls } = fakeShop(answers);
   const asked: AgentCompletionRequest[] = [];
   let done = 0;
+  const record: Asked[] = [];
+  let log: AgentTurnLogRequest | null = null;
   const stream = runTurn({
     model: routerModel(async (request) => {
       asked.push(request);
       const n = asked.length - 1;
       const step = typeof script === "function" ? await script(request, n) : script[n];
       if (step === undefined) throw new Error("the script has ended");
-      return answered(step, n);
+      const answer = answered(step, n);
+      record.push({ body: request, answer });
+      return answer;
     }),
     shop: tools,
     profile: PROFILE,
     memories,
     messages,
     signal,
+    spoken,
     turnMs,
     graceMs: 200,
-    onDone: async () => {
+    onDone: async (did) => {
       done += 1;
+      log = turnLog({ chat: ID(1), voice: ID(2) }, messages, record, did, 5);
     },
   });
   let reply: GenieMessage | undefined;
@@ -181,5 +190,13 @@ export async function turn(
   })) {
     reply = message;
   }
-  return { reply, calls, asked, errors, done: () => done, names: calls.map(({ name }) => name) };
+  return {
+    reply,
+    log: log as AgentTurnLogRequest | null,
+    calls,
+    asked,
+    errors,
+    done: () => done,
+    names: calls.map(({ name }) => name),
+  };
 }

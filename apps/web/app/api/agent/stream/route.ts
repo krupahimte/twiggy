@@ -1,25 +1,36 @@
 import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { askRouter, borrowToken, me, Refused, recall } from "@/lib/agent/backend";
+import { askRouter, borrowToken, keepTurn, me, Refused, recall } from "@/lib/agent/backend";
 import { openShop } from "@/lib/agent/mcp-client";
 import { type GenieMessage, textOf } from "@/lib/agent/messages";
 import { routerModel } from "@/lib/agent/model";
 import { runTurn } from "@/lib/agent/turn";
+import { type Asked, turnLog } from "@/lib/agent/turn-log";
 
 // The turn itself stops after 45 seconds.
 export const maxDuration = 60;
 
 const MAX_BODY = 4_000_000;
 const MAX_TEXT = 2_000;
-const BodySchema = z.object({ messages: z.array(z.unknown()).min(1) });
+const BodySchema = z.object({
+  messages: z.array(z.unknown()).min(1),
+  chat_id: z.uuid().optional(),
+  /** Set if the message was spoken. */
+  voice_session_id: z.uuid().optional(),
+});
 
 function problem(status: number, code: string, message: string): Response {
   const error = { code, message, details: {}, request_id: crypto.randomUUID() };
   return Response.json({ error }, { status });
 }
 
-async function read(request: Request): Promise<GenieMessage[] | Response> {
+interface Received {
+  messages: GenieMessage[];
+  voice: { chat: string; voice: string } | null;
+}
+
+async function read(request: Request): Promise<Received | Response> {
   const text = await request.text();
   if (text.length > MAX_BODY) {
     return problem(422, "VALIDATION_OUT_OF_RANGE", "This chat got too long. Start a new one.");
@@ -41,12 +52,15 @@ async function read(request: Request): Promise<GenieMessage[] | Response> {
     const limit = `Write between 1 and ${MAX_TEXT} characters.`;
     return problem(422, "VALIDATION_OUT_OF_RANGE", limit);
   }
-  return found.data;
+  const { chat_id: chat, voice_session_id: voice } = body;
+  if (voice && !chat) return malformed();
+  return { messages: found.data, voice: chat && voice ? { chat, voice } : null };
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const messages = await read(request);
-  if (messages instanceof Response) return messages;
+  const received = await read(request);
+  if (received instanceof Response) return received;
+  const { messages, voice } = received;
 
   const cleanups: (() => Promise<unknown>)[] = [];
   const cleanUp = async () => {
@@ -73,14 +87,30 @@ export async function POST(request: Request): Promise<Response> {
     let done = () => {};
     // Keeps the server alive until the token is revoked, also if the visitor leaves.
     after(new Promise<void>((resolve) => (done = resolve)));
+    const ask = askRouter(pass.token);
+    const asked: Asked[] = [];
+    const start = performance.now();
     const stream = runTurn({
-      model: routerModel(askRouter(pass.token)),
+      model: routerModel(async (body, signal) => {
+        const answer = await ask(body, signal);
+        asked.push({ body, answer });
+        return answer;
+      }),
+      spoken: voice !== null,
       shop,
       profile,
       memories,
       messages,
       signal: request.signal,
-      onDone: () => cleanUp().finally(done),
+      onDone: async (did) => {
+        // Last, because it needs the token that the clean-up takes away.
+        const log = voice && turnLog(voice, messages, asked, did, performance.now() - start);
+        try {
+          if (log) await keepTurn(pass.token, log);
+        } finally {
+          await cleanUp().finally(done);
+        }
+      },
     });
     return createUIMessageStreamResponse({ stream });
   } catch (error) {

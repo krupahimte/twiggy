@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
-import type { ProfileResponse } from "@twiggy/schemas";
+import type { AgentTurnCall, ProfileResponse } from "@twiggy/schemas";
 import {
   convertToModelMessages,
   createUIMessageStream,
@@ -11,7 +11,7 @@ import {
   toUIMessageStream,
   type UIMessageChunk,
 } from "ai";
-import { approvalIn } from "./confirm.ts";
+import { type Approval, approvalIn } from "./confirm.ts";
 import {
   type GenieMessage,
   outcomeOf,
@@ -93,6 +93,12 @@ function askedAlready(messages: GenieMessage[]): boolean {
   );
 }
 
+/** What a turn came to, for the record. */
+export interface Did {
+  text: string;
+  calls: AgentTurnCall[];
+}
+
 export interface Turn {
   model: LanguageModelV4;
   shop: ToolSet;
@@ -101,8 +107,13 @@ export interface Turn {
   memories: string[];
   messages: GenieMessage[];
   signal: AbortSignal;
+  /**
+   * The message was spoken. What sounds like a yes then orders nothing here: only the check of
+   * spoken confirmations may do that, and it has its own way to the shop.
+   */
+  spoken?: boolean;
   /** Runs after everything else, also after an error or when the user has left. */
-  onDone: () => Promise<void>;
+  onDone: (did: Did) => Promise<void>;
   turnMs?: number;
   graceMs?: number;
 }
@@ -111,8 +122,8 @@ export interface Turn {
 export function runTurn(turn: Turn): ReadableStream<UIMessageChunk> {
   const { model, shop, profile, memories, messages, signal, onDone } = turn;
   const { turnMs = TURN_MS, graceMs = GRACE_MS } = turn;
-  const approval = approvalIn(messages);
-  const { tools, active, ms, settled } = turnTools(shop, approval, messages);
+  const approval: Approval = turn.spoken ? { state: "none" } : approvalIn(messages);
+  const { tools, active, ms, calls, settled } = turnTools(shop, approval, messages);
   const system = systemPrompt(profile, memories, {
     approval,
     asked: askedAlready(messages),
@@ -123,7 +134,9 @@ export function runTurn(turn: Turn): ReadableStream<UIMessageChunk> {
     originalMessages: messages,
     onError: (error) => (error instanceof TurnError ? error.message : SAY.failed),
     async execute({ writer }) {
+      let said = "";
       const say = (text: string) => {
+        said += text;
         writer.write({ type: "text-start", id: "note" });
         writer.write({ type: "text-delta", id: "note", delta: text });
         writer.write({ type: "text-end", id: "note" });
@@ -170,7 +183,10 @@ export function runTurn(turn: Turn): ReadableStream<UIMessageChunk> {
         });
         for await (const chunk of chunks) {
           if (chunk.type === "start-step") spoke = false;
-          if (chunk.type === "text-delta") spoke = true;
+          if (chunk.type === "text-delta") {
+            spoke = true;
+            said += chunk.delta;
+          }
           if (chunk.type === "tool-input-available") placing ||= chunk.toolName === "place_order";
           if (chunk.type === "tool-output-available" || chunk.type === "tool-output-error") {
             placing = false;
@@ -188,7 +204,7 @@ export function runTurn(turn: Turn): ReadableStream<UIMessageChunk> {
       } finally {
         // Cleaning up takes the token away, which an order on its way still needs.
         await Promise.race([settled(), wait(graceMs, null, { ref: false })]);
-        await onDone();
+        await onDone({ text: said, calls });
       }
     },
   });

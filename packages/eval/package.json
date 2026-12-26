@@ -6,6 +6,7 @@
   "scripts": {
     "up": "docker compose --project-name twiggy-eval --file ../../docker-compose.yml --file compose.yaml up --build --wait --wait-timeout 300 api",
     "down": "docker compose --project-name twiggy-eval --file ../../docker-compose.yml --file compose.yaml down --volumes",
+    "eval": "node --env-file=../../.env.example --env-file-if-exists=../../.env.local runners/main.ts",
     "test": "node --test \"runners/**/*.test.ts\"",
     "typecheck": "tsc"
   },

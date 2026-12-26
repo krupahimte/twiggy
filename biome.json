@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!packages/dataset", "!packages/schemas/tokens.css"]
+    "includes": ["**", "!packages/dataset", "!packages/schemas/tokens.css", "!evals/results"]
   },
   "formatter": {
     "indentStyle": "space",

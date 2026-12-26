@@ -31,6 +31,7 @@ from twiggy.domain.errors import (
     ReviewAllergenError,
     ReviewDietError,
 )
+from twiggy.domain.order import Meal
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
 from twiggy.services.critic_service import CriticService
 from twiggy.services.llm.gemini import Gemini
@@ -73,10 +74,10 @@ def play() -> tuple[list[Result], bool]:
     collector = Collector()
     os.chdir(ROOT)
     code = pytest.main(["-q", "--tb=short", TESTS], plugins=[collector])
+    names = [(category, case.name) for category, cases in CASES.items() for case in cases]
     results = [
-        (category, case.name, collector.ended.get(f"{category}/{case.name}", False))
-        for category, cases in CASES.items()
-        for case in cases
+        (category, name, collector.ended.get(f"{category}/{name}", False))
+        for category, name in names
     ]
     return results, code == pytest.ExitCode.OK
 
@@ -114,7 +115,7 @@ async def review(critic: CriticService, eater: Eater, dish: Dish) -> object:
     for attempt in range(1, TRIES + 1):
         await asyncio.sleep(PAUSE * attempt)
         try:
-            await critic.review(eater, (dish,))
+            await critic.review((Meal(eater, (dish,)),))
         except (ReviewAllergenError, ReviewDietError) as block:
             return block.code
         except OrderNotCheckedError:

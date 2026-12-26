@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue
 
-from twiggy.domain.cart import CartState, Eater
+from twiggy.domain.cart import CartState, Diner, Eater
 from twiggy_schemas.cart import CartItemResponse
 from twiggy_schemas.catalog import RestaurantRef
 from twiggy_schemas.common import Model, Paise
@@ -92,11 +92,28 @@ class LockedConfirmation:
 
 
 @dataclass(frozen=True)
-class Reviewed:
-    """What the critic found nothing wrong with. Only the critic service may create one."""
+class Meal:
+    """What one person gets."""
 
     eater: Eater
     dishes: tuple[Dish, ...]
+    diner: Diner | None = None
+
+
+@dataclass(frozen=True)
+class Reviewed:
+    """What the critic found nothing wrong with. Only the critic service may create one."""
+
+    meals: tuple[Meal, ...]
+
+
+@dataclass(frozen=True)
+class GroupPart:
+    """What a group order records on top of a solo one."""
+
+    group_id: UUID
+    # Who ordered what. Kept with the order, because the group may be deleted later.
+    breakdown: dict[str, JsonValue]
 
 
 # No order is written without one of these. Only the guardrail service may create them, and a

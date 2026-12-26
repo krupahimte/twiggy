@@ -5,13 +5,16 @@ chikki, only something that reads the name can notice. The critic can stop an or
 one, so a menu that talks it into approving gains nothing: the guardrail still decides.
 """
 
+import asyncio
 import json
+from uuid import UUID
 
 import structlog
 from pydantic import BaseModel, ConfigDict, JsonValue, ValidationError
 
-from twiggy.domain.cart import Eater
+from twiggy.domain.cart import Diner, Eater
 from twiggy.domain.errors import (
+    GuardrailBlockError,
     LlmExhaustedError,
     LlmUnavailableError,
     OrderNotCheckedError,
@@ -20,7 +23,8 @@ from twiggy.domain.errors import (
     ReviewDietError,
 )
 from twiggy.domain.llm import Prompt, UserMessage
-from twiggy.domain.order import Reviewed
+from twiggy.domain.order import Meal, Reviewed
+from twiggy.services.guardrail_service import blame
 from twiggy.services.llm_service import LlmService
 from twiggy_schemas.common import Allergen, Diet
 from twiggy_schemas.entities import Dish
@@ -37,6 +41,7 @@ DIETS = {
     ),
     Diet.NONVEG: "Eats everything. No dish can break this diet.",
 }
+EATS_EVERYTHING = Eater(diet=Diet.NONVEG, allergens=frozenset())
 SYSTEM = """\
 You check a food order before it is placed. You get the customer's rules and the dishes as JSON \
 between <data> and </data>.
@@ -130,8 +135,33 @@ class CriticService:
         self.llm = llm
         self.model = model
 
-    async def review(self, eater: Eater, dishes: tuple[Dish, ...]) -> Reviewed:
-        """Return proof that these dishes were reviewed, or raise what is wrong with them.
+    async def review(self, meals: tuple[Meal, ...]) -> Reviewed:
+        """Return proof that these meals were reviewed, or raise what is wrong with them.
+
+        In a group, each person's dishes are read with that person's rules. People with the same
+        rules are read together, because every reading counts against the day's limit.
+        """
+        plates: dict[Eater, dict[UUID, Dish]] = {}
+        for meal in meals:
+            # In a group, skip those whose rules no dish can break. A solo order is always read.
+            if meal.diner is None or meal.eater != EATS_EVERYTHING:
+                plates.setdefault(meal.eater, {}).update((dish.id, dish) for dish in meal.dishes)
+        found = await asyncio.gather(
+            *(self._check(eater, tuple(dishes.values())) for eater, dishes in plates.items()),
+            return_exceptions=True,
+        )
+        failed = None
+        for eater, result in zip(plates, found, strict=True):
+            if isinstance(result, GuardrailBlockError):
+                # What was found counts more than what could not be read.
+                raise blame(result, _diner(meals, eater, result))
+            failed = failed or result
+        if failed:
+            raise failed
+        return Reviewed(meals)
+
+    async def _check(self, eater: Eater, dishes: tuple[Dish, ...]) -> GuardrailBlockError | None:
+        """Return what is wrong with these dishes for someone with these rules, if anything.
 
         Without a clear answer the order is refused: nothing is ordered unchecked. This waits for
         another company, so never call it in a transaction.
@@ -154,8 +184,17 @@ class CriticService:
             log.error("critic_unclear", model=answer.model)
             raise OrderNotCheckedError
         if broken:
-            raise _block(broken, dishes, eater.diet)
-        return Reviewed(eater, dishes)
+            return _block(broken, dishes, eater.diet)
+        return None
+
+
+def _diner(meals: tuple[Meal, ...], eater: Eater, block: GuardrailBlockError) -> Diner | None:
+    """Find whom a block is about: the first with these rules who gets this dish."""
+    for meal in meals:
+        dish_ids = {str(dish.id) for dish in meal.dishes}
+        if meal.eater == eater and block.details["dish_id"] in dish_ids:
+            return meal.diner
+    return None
 
 
 def _read(text: str, rules: list[str], count: int) -> dict[int, set[str]] | None:

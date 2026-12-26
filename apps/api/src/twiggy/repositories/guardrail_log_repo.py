@@ -17,7 +17,7 @@ class GuardrailLogRepo:
 
     async def add(
         self,
-        user_id: UUID,
+        user_id: UUID | None,
         request_id: str,
         tool: str,
         violation: ViolationType,

@@ -72,6 +72,18 @@ async def transaction(factory: async_sessionmaker[AsyncSession]) -> AsyncIterato
 
 
 @asynccontextmanager
+async def member_session(
+    factory: async_sessionmaker[AsyncSession], user_id: UUID | None, participant_id: UUID | None
+) -> AsyncIterator[AsyncSession]:
+    """Like `user_session`, for a member of a group. A guest has a participant ID and no user."""
+    async with transaction(factory) as session:
+        for name, value in (("app.user_id", user_id), ("app.participant_id", participant_id)):
+            if value:
+                await session.execute(select(func.set_config(name, str(value), True)))
+        yield session
+
+
+@asynccontextmanager
 async def user_session(
     factory: async_sessionmaker[AsyncSession], user_id: UUID
 ) -> AsyncIterator[AsyncSession]:

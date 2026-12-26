@@ -89,11 +89,15 @@ class GroupResponse(GroupTotals):
     expires_at: Timestamp
     participants: list[GroupParticipantResponse]
     items: list[GroupItemResponse]
+    # Which participant is asking, so that a page can tell "you" from the others.
+    my_participant_id: UUID
 
 
 class GroupInviteResponse(Model):
     """What a share link shows before joining. Names and items stay hidden."""
 
+    # Needed to join, which names the group.
+    group_id: UUID
     restaurant_summary: RestaurantSummary
     participants_count: int
     expires_at: Timestamp

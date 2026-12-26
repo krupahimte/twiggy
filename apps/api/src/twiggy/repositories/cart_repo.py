@@ -10,9 +10,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from twiggy.db import models
 from twiggy.db.session import user_session
-from twiggy.domain.cart import ApprovedItem, ApprovedRemoval, CartState, Eater, Offer
+from twiggy.domain.cart import (
+    ApprovedItem,
+    ApprovedRemoval,
+    CartState,
+    Eater,
+    Offer,
+    Serving,
+)
+from twiggy.domain.order import GroupPart
 from twiggy.repositories.cart_item_repo import CartItemRepo
 from twiggy_schemas import entities
+from twiggy_schemas.enums import CartStatus
 
 
 async def _open(session: AsyncSession, user_id: UUID) -> UUID:
@@ -92,6 +101,21 @@ class CartEdit:
         )
         rows = await self.session.execute(stmt)
         return [Offer(entities.Dish.model_validate(dish), is_open) for dish, is_open in rows]
+
+    async def servings(self) -> list[Serving]:
+        return [Serving(await self.eater(), tuple(await self.offers()))]
+
+    async def close(self) -> None:
+        """Keep the ordered cart as it is. The user's next dish starts a new one."""
+        stmt = (
+            update(models.Cart)
+            .where(models.Cart.id == self.before.id, models.Cart.user_id == self.user_id)
+            .values(status=CartStatus.ORDERED.value)
+        )
+        await self.session.execute(stmt)
+
+    def part(self) -> GroupPart | None:
+        return None
 
     async def put(self, approved: ApprovedItem) -> CartState:
         await self.items.put(self.before.id, approved)

@@ -9,7 +9,6 @@ from uuid import UUID
 
 import structlog
 
-from twiggy.domain.cart import Eater
 from twiggy.domain.errors import (
     AddressRequiredError,
     ConfirmationInvalidError,
@@ -18,8 +17,16 @@ from twiggy.domain.errors import (
     RedisUnavailableError,
     TwiggyError,
 )
-from twiggy.domain.order import NEXT_STATUS, OrderPosition, OrderSlice, Preview, Snapshot, Ticket
-from twiggy.repositories.checkout_repo import Checkout, CheckoutRepo
+from twiggy.domain.order import (
+    NEXT_STATUS,
+    Meal,
+    OrderPosition,
+    OrderSlice,
+    Preview,
+    Snapshot,
+    Ticket,
+)
+from twiggy.repositories.checkout_repo import Basket, Checkout, CheckoutRepo
 from twiggy.repositories.idempotency_repo import TTL as KEY_TTL
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.order_channel_repo import OrderChannelRepo
@@ -28,7 +35,7 @@ from twiggy.repositories.order_schedule_repo import OrderScheduleRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.critic_service import CriticService
 from twiggy.services.guardrail_service import Guard, GuardrailService
-from twiggy_schemas.entities import Dish, OrderEvent
+from twiggy_schemas.entities import OrderEvent
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderQuery
 
@@ -49,6 +56,7 @@ class Wanted:
     ticket: Ticket | None
     budget_confirmed: bool
     key: str
+    group_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -56,9 +64,9 @@ class Ready:
     """An order that nothing speaks against, as of now."""
 
     preview: Preview
-    eater: Eater
-    dishes: tuple[Dish, ...]
+    meals: tuple[Meal, ...]
     address_enc: bytes
+    cart: Basket
 
 
 def _as_placed(order: OrderDetail) -> OrderDetail:
@@ -176,7 +184,12 @@ class OrderService:
             log.warning("order_redis_step_failed", order_id=str(order_id), exc_info=True)
 
     async def place(
-        self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
+        self,
+        user_id: UUID,
+        confirmation_id: UUID,
+        budget_confirmed: bool,
+        key: str,
+        group_id: UUID | None = None,
     ) -> OrderDetail:
         """Turn a confirmation into an order. The same key again returns the same answer."""
         # Hashed, so its length is fixed whatever the caller chose.
@@ -184,7 +197,7 @@ class OrderService:
         if not await self.keys.claim(user_id, key, str(confirmation_id)):
             raise IdempotencyKeyReusedError
         try:
-            order = await self._place(user_id, confirmation_id, budget_confirmed, key)
+            order = await self._place(user_id, confirmation_id, budget_confirmed, key, group_id)
         except DatabaseUnavailableError:
             # The order may have been saved just before the connection broke. Keep the key.
             raise
@@ -197,13 +210,18 @@ class OrderService:
         return order
 
     async def _place(
-        self, user_id: UUID, confirmation_id: UUID, budget_confirmed: bool, key: str
+        self,
+        user_id: UUID,
+        confirmation_id: UUID,
+        budget_confirmed: bool,
+        key: str,
+        group_id: UUID | None,
     ) -> OrderDetail:
         ticket = await self.confirmations.ticket(user_id, confirmation_id)
-        wanted = Wanted(confirmation_id, ticket, budget_confirmed, key)
+        wanted = Wanted(confirmation_id, ticket, budget_confirmed, key, group_id)
         async with self.guardrail.watch(
             user_id,
-            "place_order",
+            "place_group_order" if group_id else "place_order",
             {"confirmation_id": str(confirmation_id), "budget_confirmed": budget_confirmed},
         ) as guard:
             # Everything is checked twice. The critic takes seconds, and a transaction must not
@@ -212,17 +230,17 @@ class OrderService:
                 ready = await self._check(checkout, guard, wanted)
             if isinstance(ready, OrderDetail):
                 return ready
-            reviewed = await self.critic.review(ready.eater, ready.dishes)
+            reviewed = await self.critic.review(ready.meals)
             async with self.checkouts.start(user_id) as checkout:
                 ready = await self._check(checkout, guard, wanted)
                 if isinstance(ready, OrderDetail):
                     return ready
-                approved = guard.order(
-                    ready.eater, ready.dishes, confirmation_id, ready.preview, reviewed
+                approved = guard.order(ready.meals, confirmation_id, ready.preview, reviewed)
+                order = await checkout.orders.place(
+                    approved, ready.address_enc, key, ready.cart.part()
                 )
-                order = await checkout.orders.place(approved, ready.address_enc, key)
                 await checkout.confirmations.consume(confirmation_id)
-                await checkout.close_cart(ready.preview.snapshot.cart_id)
+                await ready.cart.close()
                 return order
 
     async def _check(self, checkout: Checkout, guard: Guard, wanted: Wanted) -> Ready | OrderDetail:
@@ -233,17 +251,16 @@ class OrderService:
             mine = await checkout.orders.placed_with(wanted.confirmation_id, wanted.key)
             if mine:
                 return _as_placed(await checkout.orders.detail(mine))
-        preview = self.confirmations.redeem(found, wanted.ticket)
+        preview = self.confirmations.redeem(found, wanted.ticket, wanted.group_id)
         agreed = preview.snapshot
-        cart = await checkout.cart()
+        cart = await checkout.basket(wanted.group_id)
         if cart is None or cart.before.id != agreed.cart_id:
             raise ConfirmationInvalidError({"reason": "cart_changed"})
         # Redis may have forgotten the key, for example because a refused twin of the request that
         # made the order freed it. The cart's lock keeps the user's other orders out meanwhile.
         if await checkout.orders.key_used(wanted.key, KEY_TTL):
             raise IdempotencyKeyReusedError
-        eater, offers = await cart.eater(), await cart.offers()
-        eater = guard.checkout(eater, offers, cart.before, preview, wanted.budget_confirmed)
+        meals = guard.checkout(await cart.servings(), cart.before, preview, wanted.budget_confirmed)
         restaurant, _, _ = await checkout.restaurant(agreed.restaurant.id)
         if Snapshot.of(cart.before, restaurant) != agreed:
             # Someone agreed to other dishes or prices than the cart has now.
@@ -251,5 +268,4 @@ class OrderService:
         home = await checkout.home()
         if home.address_enc is None:
             raise AddressRequiredError
-        dishes = tuple(sorted((offer.dish for offer in offers), key=lambda dish: dish.id))
-        return Ready(preview, eater, dishes, home.address_enc)
+        return Ready(preview, meals, home.address_enc, cart)

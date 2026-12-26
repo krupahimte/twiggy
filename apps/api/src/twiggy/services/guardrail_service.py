@@ -11,7 +11,15 @@ from uuid import UUID
 import structlog
 from pydantic import JsonValue
 
-from twiggy.domain.cart import ApprovedItem, ApprovedRemoval, CartState, Eater, Offer
+from twiggy.domain.cart import (
+    ApprovedItem,
+    ApprovedRemoval,
+    CartState,
+    Diner,
+    Eater,
+    Offer,
+    Serving,
+)
 from twiggy.domain.errors import (
     AllergenBlockError,
     AllergenUnknownError,
@@ -20,13 +28,16 @@ from twiggy.domain.errors import (
     DatabaseUnavailableError,
     DietBlockError,
     DishSoldOutError,
+    GroupAllergenBlockError,
+    GroupDietBlockError,
     GuardrailBlockError,
     OrderRestaurantClosedError,
     ProfileRequiredError,
     RestaurantClosedError,
     RestaurantMismatchError,
 )
-from twiggy.domain.order import ApprovedOrder, Preview, Reviewed
+from twiggy.domain.group import ApprovedGroupItem, Participant
+from twiggy.domain.order import ApprovedOrder, Meal, Preview, Reviewed
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
@@ -86,11 +97,38 @@ def find_block(eater: Eater | None, offer: Offer, cart: CartState) -> GuardrailB
         return DietBlockError(about | {"diet": eater.diet.value})
     if not offer.restaurant_open:
         return RestaurantClosedError(about | {"restaurant_id": str(dish.restaurant_id)})
-    if any(line.restaurant_id != dish.restaurant_id for line in cart.lines):
+    homes = {line.restaurant_id for line in cart.lines} | {cart.restaurant_id}
+    if homes - {None, dish.restaurant_id}:
         return RestaurantMismatchError(about | {"cart_restaurant_id": str(cart.restaurant_id)})
     if not dish.is_available:
         return DishSoldOutError(about | {"reason": "sold_out"})
     return None
+
+
+def blame(block: GuardrailBlockError, diner: Diner | None) -> GuardrailBlockError:
+    """In a group, say whose rule a dish breaks, but not more than they want others to know."""
+    if diner is None or not isinstance(block, AllergenBlockError | DietBlockError):
+        return block
+    about = block.details | {
+        "participant_id": str(diner.participant_id),
+        "participant_name": diner.name,
+    }
+    if diner.is_viewer:
+        return type(block)(about)
+    if isinstance(block, DietBlockError):
+        return GroupDietBlockError(about)
+    if not diner.open_about_allergens:
+        about = {name: value for name, value in about.items() if not name.startswith("allergen")}
+        about["reason"] = "private"
+    return GroupAllergenBlockError(about)
+
+
+def _meal(serving: Serving) -> Meal:
+    # The rules refuse everyone without a profile, but cannot for an empty cart.
+    if serving.eater is None:
+        raise ProfileRequiredError
+    dishes = {offer.dish.id: offer.dish for offer in serving.offers}
+    return Meal(serving.eater, tuple(dishes[key] for key in sorted(dishes)), serving.diner)
 
 
 class Guard:
@@ -104,9 +142,28 @@ class Guard:
             raise block
         return ApprovedItem(offer.dish.id, offer.dish.restaurant_id, quantity)
 
-    def whole_cart(self, eater: Eater | None, offers: Iterable[Offer], cart: CartState) -> None:
-        """Check every dish again, because the profile or the dish may have changed since."""
-        blocks = [block for offer in offers if (block := find_block(eater, offer, cart))]
+    def group_item(
+        self,
+        owner: Participant,
+        eaters: Iterable[Participant],
+        viewer: Participant,
+        offer: Offer,
+        cart: CartState,
+        quantity: int,
+        is_shared: bool,
+    ) -> ApprovedGroupItem:
+        """Approve a dish in a group's cart for everyone who is going to eat it."""
+        self.whole_cart([Serving(one.eater, (offer,), one.seen_by(viewer)) for one in eaters], cart)
+        return ApprovedGroupItem(owner.id, offer.dish.id, quantity, is_shared)
+
+    def whole_cart(self, servings: Iterable[Serving], cart: CartState) -> None:
+        """Check every dish again, because a profile or the dish may have changed since."""
+        blocks = [
+            blame(block, serving.diner)
+            for serving in servings
+            for offer in serving.offers
+            if (block := find_block(serving.eater, offer, cart))
+        ]
         for block in blocks:
             if isinstance(block, AllergenBlockError | DietBlockError):
                 raise block
@@ -115,15 +172,15 @@ class Guard:
 
     def checkout(
         self,
-        eater: Eater | None,
-        offers: Iterable[Offer],
+        servings: Iterable[Serving],
         cart: CartState,
         preview: Preview,
         budget_confirmed: bool,
-    ) -> Eater:
-        """Check the whole cart once more, and the total. Returns whose rules apply."""
+    ) -> tuple[Meal, ...]:
+        """Check the whole cart once more, and the total. Returns who gets what."""
+        servings = list(servings)
         try:
-            self.whole_cart(eater, offers, cart)
+            self.whole_cart(servings, cart)
         except RestaurantClosedError as block:
             raise OrderRestaurantClosedError(block.details) from block
         total = preview.snapshot.total_paise
@@ -131,22 +188,18 @@ class Guard:
             raise BudgetNotConfirmedError(
                 {"total_paise": total, "budget_cap_paise": BUDGET_CAP_PAISE}
             )
-        # The rules above refuse everyone without a profile, but not for an empty cart.
-        if eater is None:
-            raise ProfileRequiredError
-        return eater
+        return tuple(_meal(serving) for serving in servings if serving.offers or not serving.diner)
 
     def order(
         self,
-        eater: Eater,
-        dishes: tuple[Dish, ...],
+        meals: tuple[Meal, ...],
         confirmation_id: UUID,
         preview: Preview,
         reviewed: Reviewed,
     ) -> ApprovedOrder:
         """Approve what passed `checkout`, if the critic saw exactly this."""
-        if (reviewed.eater, reviewed.dishes) != (eater, dishes):
-            # The profile or a dish changed while the critic was reading.
+        if reviewed.meals != meals:
+            # A profile or a dish changed while the critic was reading.
             raise ConfirmationInvalidError({"reason": "cart_changed"})
         return ApprovedOrder(confirmation_id, preview.snapshot, preview.eta_minutes)
 
@@ -161,7 +214,7 @@ class GuardrailService:
 
     @asynccontextmanager
     async def watch(
-        self, user_id: UUID, tool: str, given: dict[str, JsonValue]
+        self, user_id: UUID | None, tool: str, given: dict[str, JsonValue]
     ) -> AsyncIterator[Guard]:
         """The only way to get a guard, so no block goes unrecorded.
 
@@ -175,10 +228,16 @@ class GuardrailService:
             raise
 
     async def _record(
-        self, user_id: UUID, tool: str, given: dict[str, JsonValue], block: GuardrailBlockError
+        self,
+        user_id: UUID | None,
+        tool: str,
+        given: dict[str, JsonValue],
+        block: GuardrailBlockError,
     ) -> None:
         request_id = structlog.contextvars.get_contextvars().get("request_id", "")
-        payload = clean({"input": given, "code": block.code.value, "details": block.details})
+        # The record needs to say who, and the ID does. A guest's name has no business in here.
+        details = {k: v for k, v in block.details.items() if k != "participant_name"}
+        payload = clean({"input": given, "code": block.code.value, "details": details})
         try:
             await self.logs.add(user_id, request_id, tool, block.violation, payload)
         except DatabaseUnavailableError:

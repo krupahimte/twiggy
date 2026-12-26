@@ -51,6 +51,27 @@ class CartState(Model):
         return sum(line.quantity * line.price_paise for line in self.lines)
 
 
+@dataclass(frozen=True)
+class Diner:
+    """Someone in a group, as far as a refused dish has to name them."""
+
+    participant_id: UUID
+    name: str
+    is_viewer: bool
+    # Whether the person asking may learn what this one is allergic to.
+    open_about_allergens: bool
+
+
+@dataclass(frozen=True)
+class Serving:
+    """Dishes, and the person who is going to eat them."""
+
+    eater: Eater | None
+    offers: tuple[Offer, ...]
+    # None outside of groups, where nobody else could be meant.
+    diner: Diner | None = None
+
+
 # The repository writes nothing without one of these. Only the guardrail service may create them,
 # and a test checks that.
 @dataclass(frozen=True)

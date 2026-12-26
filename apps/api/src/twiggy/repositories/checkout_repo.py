@@ -2,20 +2,39 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Protocol
 from uuid import UUID
 
 from pydantic import SecretStr
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from twiggy.db import models
 from twiggy.db.session import user_session
-from twiggy.domain.order import Home
-from twiggy.repositories.cart_repo import CartEdit, lock_active
+from twiggy.domain.cart import CartState, Serving
+from twiggy.domain.errors import GroupClosedError, GroupExpiredError, GroupNotHostError
+from twiggy.domain.group import Caller
+from twiggy.domain.order import GroupPart, Home
+from twiggy.repositories.cart_repo import lock_active
 from twiggy.repositories.confirmation_repo import ConfirmationRepo
+from twiggy.repositories.group_repo import lock_group
 from twiggy.repositories.order_repo import OrderRows
 from twiggy_schemas.catalog import RestaurantRef
-from twiggy_schemas.enums import CartStatus
+from twiggy_schemas.enums import GroupStatus
+
+
+class Basket(Protocol):
+    """A locked cart, of one person or of a group."""
+
+    @property
+    def before(self) -> CartState: ...
+
+    async def servings(self) -> list[Serving]: ...
+
+    async def close(self) -> None:
+        """Mark it as ordered."""
+
+    def part(self) -> GroupPart | None: ...
 
 
 class Checkout:
@@ -25,18 +44,18 @@ class Checkout:
         self.confirmations = ConfirmationRepo(session, user_id)
         self.orders = OrderRows(session, user_id, field_key)
 
-    async def cart(self) -> CartEdit | None:
-        """Lock the active cart, or return None if there is none."""
-        return await lock_active(self.session, self.user_id)
-
-    async def close_cart(self, cart_id: UUID) -> None:
-        """Keep the ordered cart as it is. The user's next dish starts a new one."""
-        stmt = (
-            update(models.Cart)
-            .where(models.Cart.id == cart_id, models.Cart.user_id == self.user_id)
-            .values(status=CartStatus.ORDERED.value)
-        )
-        await self.session.execute(stmt)
+    async def basket(self, group_id: UUID | None) -> Basket | None:
+        """Lock what is being ordered: the user's active cart, if there is one, or a group's."""
+        if group_id is None:
+            return await lock_active(self.session, self.user_id)
+        group = await lock_group(self.session, group_id, Caller(user_id=self.user_id))
+        if not group.me.is_host:
+            raise GroupNotHostError
+        if group.before.status is GroupStatus.EXPIRED:
+            raise GroupExpiredError
+        if group.before.status is GroupStatus.ORDERED:
+            raise GroupClosedError
+        return group
 
     async def restaurant(self, restaurant_id: UUID) -> tuple[RestaurantRef, float, float]:
         """Return the restaurant with its latitude and longitude."""

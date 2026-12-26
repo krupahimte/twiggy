@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from twiggy.db import models
 from twiggy.db.session import user_session
+from twiggy.repositories.participant_repo import follow_profile
 from twiggy_schemas.entities import Profile
 
 
@@ -37,7 +38,10 @@ class ProfileRepo:
         )
         async with user_session(self.factory, user_id) as session:
             row = await session.scalar(stmt)
-            return None if row is None else Profile.model_validate(row)
+            if row is None:
+                return None
+            await follow_profile(session, row)
+            return Profile.model_validate(row)
 
     async def save(self, user_id: UUID, changes: Mapping[str, Any]) -> Profile:
         """Create the profile, or change the given fields if it exists."""
@@ -49,7 +53,9 @@ class ProfileRepo:
             .returning(models.Profile)
         )
         async with user_session(self.factory, user_id) as session:
-            return Profile.model_validate((await session.scalars(stmt)).one())
+            row = (await session.scalars(stmt)).one()
+            await follow_profile(session, row)
+            return Profile.model_validate(row)
 
     def _columns(self, changes: Mapping[str, Any]) -> dict[str, Any]:
         """Replace the address by an expression that makes Postgres encrypt it."""

@@ -10,6 +10,9 @@ GUARDRAIL = "services/guardrail_service.py"
 ITEMS = "repositories/cart_item_repo.py"
 CARTS = "repositories/cart_repo.py"
 SERVICE = "services/cart_service.py"
+GROUP_ITEMS = "repositories/group_item_repo.py"
+GROUPS = "repositories/group_repo.py"
+GROUP_SERVICE = "services/group_service.py"
 
 
 def users_of(name: str) -> set[str]:
@@ -36,7 +39,10 @@ def makers_of(name: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("name", ["ApprovedItem", "ApprovedRemoval", "ApprovedOrder", "Guard"])
+@pytest.mark.parametrize(
+    "name",
+    ["ApprovedItem", "ApprovedGroupItem", "ApprovedRemoval", "ApprovedOrder", "Guard"],
+)
 def test_only_the_guardrail_approves(name: str) -> None:
     assert makers_of(name) == {GUARDRAIL}
 
@@ -50,6 +56,9 @@ def test_only_the_cart_repositories_reach_the_table() -> None:
     assert users_of("CartItem") == {ITEMS}
     assert makers_of("CartItemRepo") == {CARTS}
     assert makers_of("CartEdit") == {CARTS}
+    assert users_of("GroupCartItem") == {GROUP_ITEMS}
+    assert makers_of("GroupItemRepo") == {GROUPS}
+    assert makers_of("GroupEdit") == {GROUPS}
     # Raw SQL would get around the checks above.
     raw = {
         path.relative_to(SOURCE).as_posix()
@@ -59,17 +68,24 @@ def test_only_the_cart_repositories_reach_the_table() -> None:
     assert raw == {"db/models.py"}
 
 
-def test_every_edit_is_watched() -> None:
-    assert makers_of("edit") == {SERVICE}
-    tree = ast.parse((SOURCE / SERVICE).read_text(encoding="utf-8"))
+def watched_edits(service: str, repo: str) -> int:
+    """Count the edits that happen under the guardrail's eyes, so that each block is recorded."""
+    tree = ast.parse((SOURCE / service).read_text(encoding="utf-8"))
     edits = 0
     for node in ast.walk(tree):
         if isinstance(node, ast.AsyncWith):
             opened = [ast.unparse(item.context_expr).split("(")[0] for item in node.items]
-            if "self.carts.edit" in opened:
-                assert opened == ["self.guardrail.watch", "self.carts.edit"]
-                edits += 1
-    assert edits == ast.unparse(tree).count("carts.edit(") == 4
+            edits += opened == ["self.guardrail.watch", f"self.{repo}.edit"]
+    return edits
+
+
+def test_every_edit_is_watched() -> None:
+    assert makers_of("edit") == {SERVICE, GROUP_SERVICE}
+    source = (SOURCE / SERVICE).read_text(encoding="utf-8")
+    assert watched_edits(SERVICE, "carts") == source.count("carts.edit(") == 4
+    # Closing a group and revoking its link are edits too, but touch no dish.
+    source = (SOURCE / GROUP_SERVICE).read_text(encoding="utf-8")
+    assert watched_edits(GROUP_SERVICE, "groups") == source.count("groups.edit(") - 2 == 3
 
 
 def test_orders_are_written_in_one_place() -> None:

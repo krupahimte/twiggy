@@ -799,6 +799,7 @@ export const GroupResponseSchema = z.object({
   expires_at: z.iso.datetime(),
   participants: z.array(GroupParticipantResponseSchema),
   items: z.array(GroupItemResponseSchema),
+  my_participant_id: z.uuid(),
 });
 
 export type GroupResponse = z.infer<typeof GroupResponseSchema>;
@@ -933,6 +934,7 @@ export type RestaurantSummary = z.infer<typeof RestaurantSummarySchema>;
  * What a share link shows before joining. Names and items stay hidden.
  */
 export const GroupInviteResponseSchema = z.object({
+  group_id: z.uuid(),
   restaurant_summary: RestaurantSummarySchema,
   participants_count: z.int(),
   expires_at: z.iso.datetime(),

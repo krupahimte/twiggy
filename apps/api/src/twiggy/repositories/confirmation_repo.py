@@ -19,16 +19,18 @@ class ConfirmationRepo:
         self.session = session
         self.user_id = user_id
 
-    async def open(self, preview: Preview) -> entities.Confirmation:
+    async def open(self, preview: Preview, group_id: UUID | None) -> entities.Confirmation:
         """Return the open confirmation for this exact snapshot, or create one.
 
         The caller must hold the cart's lock, or two calls could each create one.
         """
+        scope = ConfirmationScope.GROUP if group_id else ConfirmationScope.SOLO
         latest = await self.session.scalar(
             select(models.Confirmation)
             .where(
                 models.Confirmation.user_id == self.user_id,
-                models.Confirmation.scope == ConfirmationScope.SOLO.value,
+                models.Confirmation.scope == scope.value,
+                models.Confirmation.group_id.is_not_distinct_from(group_id),
                 models.Confirmation.consumed_at.is_(None),
                 models.Confirmation.expires_at > func.now(),
             )
@@ -41,7 +43,8 @@ class ConfirmationRepo:
                 return entities.Confirmation.model_validate(latest)
         row = models.Confirmation(
             user_id=self.user_id,
-            scope=ConfirmationScope.SOLO.value,
+            scope=scope.value,
+            group_id=group_id,
             cart_snapshot=preview.model_dump(mode="json"),
             expires_at=func.now() + CONFIRMATION_TTL,
         )

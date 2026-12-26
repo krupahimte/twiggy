@@ -15,11 +15,12 @@ from twiggy.domain.order import (
     CANCELLABLE,
     NEXT_STATUS,
     ApprovedOrder,
+    GroupPart,
     OrderPosition,
     Progress,
 )
 from twiggy_schemas import entities
-from twiggy_schemas.enums import OrderStatus
+from twiggy_schemas.enums import OrderSource, OrderStatus
 from twiggy_schemas.order import OrderDetail, OrderEventResponse, OrderItemResponse, OrderSummary
 
 KEY = "idempotency_key"
@@ -33,7 +34,9 @@ class OrderRows:
         self.user_id = user_id
         self.field_key = field_key
 
-    async def place(self, approved: ApprovedOrder, address_enc: bytes, key: str) -> OrderDetail:
+    async def place(
+        self, approved: ApprovedOrder, address_enc: bytes, key: str, part: GroupPart | None
+    ) -> OrderDetail:
         """Write the order with its names and prices as they are now."""
         snapshot, now = approved.snapshot, await self.now()
         order = models.Order(
@@ -47,6 +50,9 @@ class OrderRows:
             eta_minutes=approved.eta_minutes,
             placed_at=now,
             meta={KEY: key},
+            source=(OrderSource.GROUP if part else OrderSource.SOLO).value,
+            group_id=part.group_id if part else None,
+            group_metadata=part.breakdown if part else None,
         )
         self.session.add(order)
         # The row rules let items and events in only once their order exists.

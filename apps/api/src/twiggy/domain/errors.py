@@ -193,6 +193,18 @@ class ReviewDietError(DietBlockError):
     message = "A dish in your cart doesn't seem to fit the diet in your profile."
 
 
+class GroupAllergenBlockError(AllergenBlockError):
+    """For someone else in the group, who the details name."""
+
+    message = "This dish contains something that someone in your group avoids."
+    violation = ViolationType.GROUP_PARTICIPANT
+
+
+class GroupDietBlockError(DietBlockError):
+    message = "This dish doesn't fit the diet of someone in your group."
+    violation = ViolationType.GROUP_PARTICIPANT
+
+
 class RestaurantClosedError(GuardrailBlockError):
     code = ErrorCode.CART_RESTAURANT_CLOSED
     status = 409
@@ -247,7 +259,7 @@ class ConfirmationConsumedError(TwiggyError):
 class ConfirmationScopeError(TwiggyError):
     code = ErrorCode.CONFIRMATION_SCOPE_MISMATCH
     status = 422
-    message = "This preview is for a group order. Place it from the group."
+    message = "This preview is for another order. Preview this one first."
 
 
 class ConfirmationExpiredError(TwiggyError):
@@ -341,3 +353,52 @@ class RateLimitError(TwiggyError):
     code = ErrorCode.RATE_LIMIT
     status = 429
     message = "Too many attempts. Wait a minute and try again."
+
+
+class GroupExpiredError(TwiggyError):
+    code = ErrorCode.GROUP_EXPIRED
+    status = 410
+    message = "This group order has ended. Start a new one to order together."
+
+
+class GroupClosedError(TwiggyError):
+    code = ErrorCode.GROUP_CLOSED
+    status = 410
+    message = "The host has closed this group order, so it can't be changed any more."
+
+
+class GroupFullError(TwiggyError):
+    code = ErrorCode.GROUP_FULL
+    status = 409
+    message = "This group is full. Ask the host to start another one."
+
+
+class GroupNotHostError(TwiggyError):
+    code = ErrorCode.GROUP_NOT_HOST
+    status = 403
+    message = "Only the host of this group can do that."
+
+
+class GroupNotFoundError(TwiggyError):
+    """The same for a group the caller is not part of, so nobody learns that it exists."""
+
+    code = ErrorCode.GROUP_PARTICIPANT_NOT_FOUND
+    status = 404
+    message = "You're not part of this group. Open the link you were sent to join."
+
+
+class ShareTokenInvalidError(TwiggyError):
+    """The same for a link that was revoked and one that never existed."""
+
+    code = ErrorCode.GROUP_SHARE_TOKEN_INVALID
+    status = 404
+    message = "This link doesn't work any more. Ask the host for a new one."
+
+
+class GuestNameRequiredError(TwiggyError):
+    code = ErrorCode.VALIDATION_FIELD_REQUIRED
+    status = 400
+    message = "Tell the others your name."
+
+    def __init__(self) -> None:
+        super().__init__({"fields": [{"field": "name", "code": self.code}]})

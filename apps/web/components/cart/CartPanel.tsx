@@ -12,19 +12,24 @@ import { DishRow, Price } from "./DishRow";
 
 const MAX_QUANTITY = 50;
 
-/** Briefly tints the rows that were added or changed, by this page or by an assistant. */
-function useFlash(items: CartItemResponse[]) {
+/** Briefly tints the rows that were added or changed, whoever did it. */
+export function useFlash<T extends { id: string; quantity: number }>(
+  items: T[],
+  colorOf: (item: T) => string = () => "var(--color-primary-muted)",
+) {
   const rows = useRef(new Map<string, HTMLElement>());
   const before = useRef<Map<string, number> | null>(null);
+  const color = useRef(colorOf);
+  color.current = colorOf;
   useEffect(() => {
     const now = new Map(items.map((item) => [item.id, item.quantity]));
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (before.current && !still) {
-      for (const [id, quantity] of now) {
-        if (before.current.get(id) === quantity) continue;
+      for (const item of items) {
+        if (before.current.get(item.id) === item.quantity) continue;
         rows.current
-          .get(id)
-          ?.animate([{ backgroundColor: "var(--color-primary-muted)" }, {}], { duration: 400 });
+          .get(item.id)
+          ?.animate([{ backgroundColor: color.current(item) }, {}], { duration: 400 });
       }
     }
     before.current = now;
@@ -155,12 +160,12 @@ export function CartPanel({
   );
 }
 
-function Stepper({
+export function Stepper({
   item,
   busy,
   onQuantity,
 }: {
-  item: CartItemResponse;
+  item: Pick<CartItemResponse, "id" | "dish_name" | "quantity">;
   busy: boolean;
   onQuantity: CartPanelProps["onQuantity"];
 }) {

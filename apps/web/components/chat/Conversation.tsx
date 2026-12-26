@@ -1,6 +1,8 @@
 "use client";
 
+import { GroupCreatedResponseSchema } from "@twiggy/schemas";
 import { type ReactNode, useEffect, useRef } from "react";
+import { GroupStarted } from "@/components/group/GroupStarted";
 import {
   answerOf,
   type GenieMessage,
@@ -9,6 +11,7 @@ import {
   placedIn,
   previewOf,
   SHOW_DISHES,
+  START_GROUP,
   type ToolPart,
   toolParts,
 } from "@/lib/agent/messages";
@@ -148,9 +151,15 @@ function blockIn(part: ToolPart): string | null {
   return outcome.message;
 }
 
+const startedGroup = (part: ToolPart) =>
+  part.toolName === START_GROUP
+    ? (GroupCreatedResponseSchema.safeParse(answerOf(part)).data ?? null)
+    : null;
+
 const hasCard = (part: ToolPart) =>
   blockIn(part) !== null ||
   previewOf(part) !== null ||
+  startedGroup(part) !== null ||
   (part.toolName === SHOW_DISHES && answerOf(part) !== null);
 
 function ToolCard({
@@ -169,6 +178,8 @@ function ToolCard({
       <GuardrailCard reason={block} onSuggest={now ? () => onSay(t.block.suggest) : undefined} />
     );
   }
+  const made = startedGroup(part);
+  if (made) return <GroupStarted made={made} />;
   const preview = previewOf(part);
   if (preview) {
     const previews = messages.flatMap(toolParts).filter((one) => previewOf(one));

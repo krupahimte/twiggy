@@ -1,7 +1,7 @@
 "use client";
 
 import type { OrderPreviewResponse } from "@twiggy/schemas";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Price } from "@/components/cart/DishRow";
 import { Button } from "@/components/primitives/Button";
 import { Icon } from "@/components/primitives/Icon";
@@ -18,6 +18,8 @@ interface Props {
   onEdit: () => void;
   onConfirm: () => void;
   onAgain: () => void;
+  /** More about the order, such as who pays what in a group. */
+  children?: ReactNode;
 }
 
 /** What will be ordered and what it costs. Nothing is ordered until this is confirmed. */
@@ -28,6 +30,7 @@ export function ConfirmationCard({
   onEdit,
   onConfirm,
   onAgain,
+  children,
 }: Props) {
   const total = rupees(preview.total_paise);
   const usable = state === "open" || state === "placing";
@@ -58,6 +61,7 @@ export function ConfirmationCard({
         <dt className="self-center text-h2 text-strong">{t.order.total}</dt>
         <dd className="text-right text-h2 text-strong tabular-nums">{total}</dd>
       </dl>
+      {children}
       {usable ? (
         <Actions
           preview={preview}

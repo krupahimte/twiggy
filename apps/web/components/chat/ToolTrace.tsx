@@ -8,6 +8,8 @@ const ICONS: Record<string, IconName> = {
   get_menu: "list",
   show_dishes: "list",
   track_order: "clock",
+  start_group_order: "group",
+  view_group_order: "group",
 };
 const DOTS: Record<ToolState, string> = {
   running: "animate-[pulse_1s_infinite] bg-info",

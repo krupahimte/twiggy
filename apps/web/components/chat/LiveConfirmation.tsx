@@ -1,7 +1,13 @@
 "use client";
 
-import type { CartItemResponse, OrderPreviewResponse } from "@twiggy/schemas";
-import { useState } from "react";
+import type { UseMutationResult } from "@tanstack/react-query";
+import type {
+  CartItemResponse,
+  OrderDetail,
+  OrderPlaceRequest,
+  OrderPreviewResponse,
+} from "@twiggy/schemas";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/primitives/Button";
 import { Modal } from "@/components/primitives/Modal";
 import type { Placed } from "@/lib/agent/messages";
@@ -20,16 +26,7 @@ const key = (items: CartItemResponse[]) =>
 const isUnclear = (error: Error) =>
   !(error instanceof ApiError) || error.unreachable || error.code === "CONFIRMATION_CONSUMED";
 
-/** The card for one preview, with a button that really orders. It doesn't need the model. */
-export function LiveConfirmation({
-  preview,
-  placed,
-  replaced,
-  busy,
-  onPlaced,
-  onEdit,
-  onAgain,
-}: {
+interface Props {
   preview: OrderPreviewResponse;
   placed: boolean;
   replaced: boolean;
@@ -37,16 +34,42 @@ export function LiveConfirmation({
   onPlaced: (placed: Placed) => void;
   onEdit: () => void;
   onAgain: () => void;
-}) {
-  const order = usePlaceOrder();
+}
+
+/** The card for a preview of the user's own cart. */
+export function LiveConfirmation(props: Props) {
   const cart = useCart();
+  const changed =
+    !cart.isFetching &&
+    Boolean(cart.data) &&
+    key(cart.data?.items ?? []) !== key(props.preview.items);
+  return <PlacingCard {...props} order={usePlaceOrder()} changed={changed} />;
+}
+
+/** The card for one preview, with a button that really orders. It doesn't need the model. */
+export function PlacingCard({
+  preview,
+  placed,
+  replaced,
+  busy,
+  onPlaced,
+  onEdit,
+  onAgain,
+  order,
+  changed,
+  children,
+}: Props & {
+  order: UseMutationResult<OrderDetail, Error, OrderPlaceRequest>;
+  /** What would be ordered is no longer what the card shows. */
+  changed: boolean;
+  children?: ReactNode;
+}) {
   const late = useExpired();
   const [failure, setFailure] = useState<Error | null>(null);
   const { confirmation_id } = preview;
 
   const expired =
     late || (order.error instanceof ApiError && order.error.code === "CONFIRMATION_EXPIRED");
-  const changed = !cart.isFetching && cart.data && key(cart.data.items) !== key(preview.items);
   const state = placed
     ? "placed"
     : order.isPending
@@ -79,7 +102,9 @@ export function LiveConfirmation({
         onEdit={onEdit}
         onConfirm={place}
         onAgain={onAgain}
-      />
+      >
+        {children}
+      </ConfirmationCard>
       <Modal
         open={failure !== null}
         onClose={() => setFailure(null)}

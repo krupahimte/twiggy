@@ -1,6 +1,6 @@
 """Placing orders, exactly once each, and what happens to them afterwards."""
 
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
@@ -93,6 +93,7 @@ class OrderService:
         guardrail: GuardrailService,
         critic: CriticService,
         step: timedelta,
+        delivered: Callable[[UUID, UUID], None],
     ) -> None:
         self.checkouts = checkouts
         self.confirmations = confirmations
@@ -103,6 +104,7 @@ class OrderService:
         self.guardrail = guardrail
         self.critic = critic
         self.step = step
+        self.delivered = delivered
 
     async def get(self, user_id: UUID, order_id: UUID) -> OrderDetail:
         order = await self.orders.get(user_id, order_id)
@@ -162,6 +164,8 @@ class OrderService:
         progress = await self.orders.advance(user_id, order_id, step)
         if progress.moved_to:
             await self._best_effort(order_id, self.channel.publish(order_id, progress.moved_to))
+        if progress.moved_to is OrderStatus.DELIVERED:
+            self.delivered(user_id, order_id)
         return progress.wait
 
     async def _best_effort(self, order_id: UUID, work: Awaitable[None]) -> None:

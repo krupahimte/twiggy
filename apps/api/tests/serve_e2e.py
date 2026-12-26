@@ -107,6 +107,7 @@ def main() -> None:
         "LLM_RATE_LIMIT_GEMINI_RPM": "1000000",
         "LLM_RATE_LIMIT_GROQ_RPM": "1000000",
         "LLM_DAILY_CAP_GEMINI": "1000000",
+        "LLM_DAILY_CAP_EMBEDDING": "1000000",
     }
     command.upgrade(ALEMBIC, "head")
     asyncio.run(_admin("ALTER ROLE app LOGIN"))

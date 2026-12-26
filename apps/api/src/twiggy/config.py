@@ -90,6 +90,9 @@ class Settings(DatabaseSettings):
     llm_daily_cap_groq: int = Field(default=90, ge=1)
     llm_daily_warn_ratio: float = Field(default=0.8, gt=0, le=1)
     llm_paid: bool = False
+    # Memories hold vectors of this model. With another one, they all have to be made again.
+    llm_embedding: str = "gemini-embedding-2"
+    llm_daily_cap_embedding: int = Field(default=1000, ge=1)
 
     # How long a simulated order stays in each status.
     order_step_seconds: float = Field(default=30, gt=0, le=3600)

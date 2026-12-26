@@ -18,6 +18,7 @@ from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
+from twiggy.repositories.memory_repo import MemoryRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
@@ -35,10 +36,12 @@ from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.critic_service import CriticService
 from twiggy.services.eval_service import EvalService
 from twiggy.services.guardrail_service import GuardrailService
+from twiggy.services.llm.embeddings import GeminiEmbedder
 from twiggy.services.llm.gemini import Gemini
 from twiggy.services.llm.groq import Groq
 from twiggy.services.llm.provider import create_http
 from twiggy.services.llm_service import Line, LlmService, Models
+from twiggy.services.memory_service import MemoryService
 from twiggy.services.order_service import OrderService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
@@ -57,6 +60,7 @@ from twiggy.transport.rest import eval as eval_tokens
 from twiggy.transport.rest.agent import WebAppOnly
 from twiggy.transport.rest.eval import EvalGuard
 from twiggy.transport.sse import orders as order_stream
+from twiggy.workers.memory_writer import MemoryWriter
 from twiggy.workers.order_simulator import OrderSimulator
 
 
@@ -75,12 +79,13 @@ def create_app() -> RequestIdMiddleware:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        worker = asyncio.create_task(simulator.run())
+        workers = [asyncio.create_task(one.run()) for one in (simulator, writer)]
         async with mcp.sessions.run():
             yield
-        worker.cancel()
-        with suppress(asyncio.CancelledError):
-            await worker
+        for worker in workers:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
         await http.aclose()
         await redis.aclose()
         await engine.dispose()
@@ -130,6 +135,14 @@ def create_app() -> RequestIdMiddleware:
         LlmUsageRepo(redis),
     )
     app.state.llm_service = llm
+    memory = MemoryService(
+        MemoryRepo(factory),
+        GeminiEmbedder(http, settings.gemini_api_key, settings.llm_embedding),
+        LlmUsageRepo(redis),
+        settings.llm_daily_cap_embedding,
+    )
+    app.state.memory_service = memory
+    writer = MemoryWriter(memory)
     schedule = OrderScheduleRepo(redis)
     step = timedelta(seconds=settings.order_step_seconds)
     orders_service = OrderService(
@@ -142,6 +155,7 @@ def create_app() -> RequestIdMiddleware:
         guardrail,
         CriticService(llm, settings.llm_critic),
         step,
+        memory.delivered,
     )
     app.state.order_service = orders_service
     simulator = OrderSimulator(orders_service, schedule, step)

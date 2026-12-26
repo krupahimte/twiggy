@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Callable
+from hashlib import sha256
 from typing import Any
 
 import httpx2
@@ -32,6 +34,15 @@ def verdict(body: Any, **breaks: list[str]) -> str:
     return json.dumps({"dishes": found})
 
 
+def meaning(text: str) -> list[float]:
+    """A stand-in for an embedding: texts that share words are close to each other."""
+    vector = [0.0] * 768
+    # Never all zero, because such a vector has no direction to compare.
+    for word in ["", *re.findall(r"[a-z]{3,}", text.lower())]:
+        vector[int(sha256(word.encode()).hexdigest(), 16) % 768] += 1
+    return vector
+
+
 class FakeProviders:
     """Answers each request with `reply(model, body)`. By default, every order is fine."""
 
@@ -39,9 +50,14 @@ class FakeProviders:
         self.reply = reply
         self.asked: list[str] = []
         self.bodies: list[Any] = []
+        # Kept apart, because they come from the background.
+        self.embedded: list[str] = []
+        self.embedding_status = 200
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
+        if request.url.path.endswith(":embedContent"):
+            return self._embed(body)
         gemini = request.url.host == "generativelanguage.googleapis.com"
         model = request.url.path.split("/")[-1].split(":")[0] if gemini else body["model"]
         self.asked.append(model)
@@ -55,6 +71,16 @@ class FakeProviders:
             return httpx2.Response(200, json={"candidates": [candidate]})
         choice = {"message": {"content": text}, "finish_reason": "stop"}
         return httpx2.Response(200, json={"choices": [choice]})
+
+    def _embed(self, body: Any) -> httpx2.Response:
+        assert body["outputDimensionality"] == 768
+        text = body["content"]["parts"][0]["text"]
+        self.embedded.append(text)
+        if self.embedding_status != 200:
+            return httpx2.Response(self.embedding_status, json={})
+        for prefix in ("title: none | text: ", "task: search result | query: "):
+            text = text.removeprefix(prefix)
+        return httpx2.Response(200, json={"embedding": {"values": meaning(text)}})
 
     def client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=httpx2.MockTransport(self))

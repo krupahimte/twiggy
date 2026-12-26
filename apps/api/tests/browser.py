@@ -59,7 +59,12 @@ def with_app[T](
     """Run `work` against the app as `create_app` builds it, but never call a real model."""
     patch.setattr("twiggy.main.create_http", (providers or FakeProviders()).client)
     # All tests share one count for the day.
-    for name in ("RATE_LIMIT_GEMINI_RPM", "RATE_LIMIT_GROQ_RPM", "DAILY_CAP_GEMINI"):
+    for name in (
+        "RATE_LIMIT_GEMINI_RPM",
+        "RATE_LIMIT_GROQ_RPM",
+        "DAILY_CAP_GEMINI",
+        "DAILY_CAP_EMBEDDING",
+    ):
         patch.setenv(f"LLM_{name}", "1000000")
     for name, value in REQUIRED.items():
         if name != "DATABASE_URL":

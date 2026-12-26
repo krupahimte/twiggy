@@ -36,7 +36,16 @@ dataset, and every order must follow a yes to its total.
 
 <!-- eval:start -->
 
-No full run yet.
+| Metric                | Value          |
+| --------------------- | -------------- |
+| Success rate          | 100.0% (40/40) |
+| Constraint violations | 0              |
+| Latency p50           | 4.1 s          |
+| Latency p95           | 11.4 s         |
+| Average tool calls    | 5.0            |
+| Total cost            | $0.2924        |
+
+Run on 2026-12-26 at commit `e457236` with gemini-3.5-flash-lite.
 
 <!-- eval:end -->
 

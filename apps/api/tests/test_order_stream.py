@@ -114,7 +114,7 @@ def test_from_preview_to_delivery(monkeypatch: pytest.MonkeyPatch) -> None:
         async with watching(me, order_id) as stream:
             assert stream.status == 200
             assert stream.headers["content-type"].startswith("text/event-stream")
-            assert stream.headers["cache-control"] == "no-cache"
+            assert stream.headers["cache-control"] == "no-cache, no-transform"
             events = await stream.rest()
         timeline = (await me.send("GET", f"/orders/{order_id}"))[1]["timeline"]
         assert [event["event"] for event in events] == ["status_changed"] * 4 + ["delivered"]

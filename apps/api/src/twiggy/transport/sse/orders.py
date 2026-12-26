@@ -57,6 +57,7 @@ async def follow(
         return Response(status_code=204)
     return EventSourceResponse(
         _stream(orders, user.id, order_id, last_event_id),
-        # Otherwise a proxy may hold events back until it has collected enough of them.
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        # Otherwise a proxy may hold events back until it has collected enough of them, for example
+        # to compress them. The web app does that unless told not to.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )

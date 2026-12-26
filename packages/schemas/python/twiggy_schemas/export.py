@@ -9,11 +9,22 @@ from typing import Any, Literal
 from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
-from twiggy_schemas import cart, catalog, errors, events, group, order, system, user, voice
+from twiggy_schemas import (
+    agent,
+    cart,
+    catalog,
+    errors,
+    events,
+    group,
+    order,
+    system,
+    user,
+    voice,
+)
 from twiggy_schemas.common import Query, Request
 
 # Stored entities are left out on purpose: they hold hashes and must not reach the browser.
-API_MODULES = (cart, catalog, errors, events, group, order, system, user, voice)
+API_MODULES = (agent, cart, catalog, errors, events, group, order, system, user, voice)
 
 
 def _models(module: ModuleType) -> list[type[BaseModel]]:

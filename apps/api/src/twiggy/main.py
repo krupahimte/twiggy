@@ -52,8 +52,9 @@ from twiggy.transport.mcp.router import McpEndpoint, build_server
 from twiggy.transport.mcp.tools import Shop
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
 from twiggy.transport.request_id import RequestIdMiddleware
-from twiggy.transport.rest import auth, cart, dishes, me, orders, restaurants, tokens
+from twiggy.transport.rest import agent, auth, cart, dishes, me, orders, restaurants, tokens
 from twiggy.transport.rest import eval as eval_tokens
+from twiggy.transport.rest.agent import WebAppOnly
 from twiggy.transport.rest.eval import EvalGuard
 from twiggy.transport.sse import orders as order_stream
 from twiggy.workers.order_simulator import OrderSimulator
@@ -163,6 +164,7 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(eval_tokens.router, dependencies=[Depends(eval_guard)])
     app.include_router(api)
     app.include_router(order_stream.router)
+    app.include_router(agent.router, dependencies=[Depends(WebAppOnly(settings.proxy_secret))])
     shop = Shop(catalog, carts, confirmations, orders_service, limits)
     mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
     app.router.routes.append(mcp.route)

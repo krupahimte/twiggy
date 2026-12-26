@@ -4,6 +4,8 @@ export default defineConfig({
   input: "./build/openapi.json",
   output: {
     path: "./typescript",
+    // So that Node can run it too, as in the web app's unit tests.
+    importFileExtension: ".ts",
     header: () => ["// Do not edit. Change the Python models, then run: pnpm schemas:generate"],
     postProcess: ["biome:check"],
   },

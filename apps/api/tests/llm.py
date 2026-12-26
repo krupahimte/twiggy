@@ -10,8 +10,8 @@ import pytest
 
 from twiggy.services.critic_service import CriticService
 
-# Returns a status and, for a 200, the text of the answer.
-Reply = Callable[[str, Any], tuple[int, str]]
+# Returns a status and, for a 200, the text of the answer. A list is taken as Gemini's own parts.
+Reply = Callable[[str, Any], tuple[int, str | list[Any]]]
 
 
 def question(body: Any) -> Any:
@@ -50,8 +50,9 @@ class FakeProviders:
         if status != 200:
             return httpx2.Response(status, json={"error": {"code": status}})
         if gemini:
-            part = {"content": {"parts": [{"text": text}]}, "finishReason": "STOP"}
-            return httpx2.Response(200, json={"candidates": [part]})
+            parts = [{"text": text}] if isinstance(text, str) else text
+            candidate = {"content": {"parts": parts}, "finishReason": "STOP"}
+            return httpx2.Response(200, json={"candidates": [candidate]})
         choice = {"message": {"content": text}, "finish_reason": "stop"}
         return httpx2.Response(200, json={"choices": [choice]})
 

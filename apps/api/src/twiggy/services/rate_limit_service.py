@@ -9,6 +9,8 @@ AUTH_PER_IP = Limit("auth-ip", requests=10, window=timedelta(minutes=1))
 API_PER_TOKEN = Limit("api-token", requests=120, window=timedelta(minutes=1))
 MCP_PER_TOKEN = Limit("mcp-token", requests=60, window=timedelta(minutes=1))
 PREVIEW_PER_USER = Limit("preview-user", requests=20, window=timedelta(minutes=1))
+# Model calls. One message takes up to eight, usually two to four.
+AGENT_PER_USER = Limit("agent-user", requests=30, window=timedelta(minutes=1))
 PLACE_PER_USER = Limit("place-user", requests=10, window=timedelta(minutes=1))
 
 

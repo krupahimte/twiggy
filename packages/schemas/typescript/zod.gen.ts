@@ -3,6 +3,28 @@
 import * as z from "zod";
 
 /**
+ * AgentToolMessage
+ */
+export const AgentToolMessageSchema = z.strictObject({
+  role: z.literal("tool"),
+  call_id: z.string().min(1).max(256),
+  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  content: z.string().max(200000),
+});
+
+export type AgentToolMessage = z.infer<typeof AgentToolMessageSchema>;
+
+/**
+ * AgentUserMessage
+ */
+export const AgentUserMessageSchema = z.strictObject({
+  role: z.literal("user"),
+  text: z.string().min(1).max(4000),
+});
+
+export type AgentUserMessage = z.infer<typeof AgentUserMessageSchema>;
+
+/**
  * Allergen
  *
  * The 14 allergens that EU law requires food businesses to declare.
@@ -413,6 +435,72 @@ export type ItemUpdatedEvent = z.infer<typeof ItemUpdatedEventSchema>;
 export const JsonValueSchema = z.unknown();
 
 export type JsonValue = z.infer<typeof JsonValueSchema>;
+
+/**
+ * AgentTool
+ */
+export const AgentToolSchema = z.strictObject({
+  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  description: z.string().max(4000),
+  parameters: z.record(z.string(), JsonValueSchema),
+});
+
+export type AgentTool = z.infer<typeof AgentToolSchema>;
+
+/**
+ * AgentToolCall
+ */
+export const AgentToolCallSchema = z.strictObject({
+  id: z.string().min(1).max(256),
+  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  arguments: z.record(z.string(), JsonValueSchema),
+  signature: z.string().nullable(),
+});
+
+export type AgentToolCall = z.infer<typeof AgentToolCallSchema>;
+
+/**
+ * AgentAssistantMessage
+ */
+export const AgentAssistantMessageSchema = z.strictObject({
+  role: z.literal("assistant"),
+  text: z.string().max(20000),
+  tool_calls: z.array(AgentToolCallSchema).max(32),
+});
+
+export type AgentAssistantMessage = z.infer<typeof AgentAssistantMessageSchema>;
+
+/**
+ * AgentCompletionRequest
+ */
+export const AgentCompletionRequestSchema = z.strictObject({
+  system: z.string().min(1).max(20000),
+  messages: z
+    .array(z.union([AgentUserMessageSchema, AgentAssistantMessageSchema, AgentToolMessageSchema]))
+    .min(1)
+    .max(400),
+  tools: z.array(AgentToolSchema).max(32),
+  temperature: z.number().gte(0).lte(2).nullish().default(null),
+  seed: z.int().nullish().default(null),
+  max_tokens: z.int().gte(1).lte(8192).nullish().default(null),
+});
+
+export type AgentCompletionRequest = z.infer<typeof AgentCompletionRequestSchema>;
+
+/**
+ * AgentCompletionResponse
+ */
+export const AgentCompletionResponseSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  text: z.string(),
+  tool_calls: z.array(AgentToolCallSchema),
+  cut_off: z.boolean(),
+  input_tokens: z.int(),
+  output_tokens: z.int(),
+});
+
+export type AgentCompletionResponse = z.infer<typeof AgentCompletionResponseSchema>;
 
 /**
  * ErrorBody

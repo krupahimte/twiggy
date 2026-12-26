@@ -1,6 +1,20 @@
 // Do not edit. Change the Python models, then run: pnpm schemas:generate
 
 export {
+  type AgentAssistantMessage,
+  AgentAssistantMessageSchema,
+  type AgentCompletionRequest,
+  AgentCompletionRequestSchema,
+  type AgentCompletionResponse,
+  AgentCompletionResponseSchema,
+  type AgentTool,
+  type AgentToolCall,
+  AgentToolCallSchema,
+  type AgentToolMessage,
+  AgentToolMessageSchema,
+  AgentToolSchema,
+  type AgentUserMessage,
+  AgentUserMessageSchema,
   type Allergen,
   AllergenSchema,
   type CartClosedEvent,
@@ -159,4 +173,4 @@ export {
   VoiceSessionEndRequestSchema,
   type VoiceSessionResponse,
   VoiceSessionResponseSchema,
-} from "./zod.gen";
+} from "./zod.gen.ts";

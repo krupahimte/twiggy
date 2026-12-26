@@ -15,6 +15,7 @@ function shape(schema, defs) {
   // `type: ["string", "null"]` and `anyOf` with both types mean the same.
   const options =
     schema.anyOf ??
+    schema.oneOf ??
     (Array.isArray(schema.type) &&
       schema.type.map((type) => ({ ...schema, type, default: undefined })));
   if (options) return { ...out, anyOf: options.map((s) => shape(s, defs)) };

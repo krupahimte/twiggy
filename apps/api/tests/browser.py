@@ -66,6 +66,7 @@ def with_app[T](
         "DAILY_CAP_EMBEDDING",
     ):
         patch.setenv(f"LLM_{name}", "1000000")
+    patch.setenv("VOICE_DAILY_CAP_STT", "1000000")
     for name, value in REQUIRED.items():
         if name != "DATABASE_URL":
             patch.setenv(name, value)

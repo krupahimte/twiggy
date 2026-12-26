@@ -99,6 +99,8 @@ class Settings(DatabaseSettings):
 
     voice_enabled: bool = True
     voice_stt_fallback: bool = True
+    voice_stt_model: str = "whisper-large-v3-turbo"
+    voice_daily_cap_stt: int = Field(default=1000, ge=1)
     voice_confirm_phrases: Annotated[tuple[str, ...], *CommaTuple] = (
         "confirm",
         "yes",

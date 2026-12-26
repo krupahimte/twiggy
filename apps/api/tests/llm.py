@@ -53,8 +53,14 @@ class FakeProviders:
         # Kept apart, because they come from the background.
         self.embedded: list[str] = []
         self.embedding_status = 200
+        self.recordings: list[bytes] = []
+        # What Whisper hears next, as (text, no_speech_prob, avg_logprob).
+        self.heard: tuple[str, float, float] = ("Spicy paneer under 300.", 0.01, -0.2)
+        self.hearing_status = 200
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/audio/transcriptions"):
+            return self._transcribe(request.content)
         body = json.loads(request.content)
         if request.url.path.endswith(":embedContent"):
             return self._embed(body)
@@ -71,6 +77,14 @@ class FakeProviders:
             return httpx2.Response(200, json={"candidates": [candidate]})
         choice = {"message": {"content": text}, "finish_reason": "stop"}
         return httpx2.Response(200, json={"choices": [choice]})
+
+    def _transcribe(self, content: bytes) -> httpx2.Response:
+        self.recordings.append(content)
+        if self.hearing_status != 200:
+            return httpx2.Response(self.hearing_status, json={})
+        text, no_speech, sure = self.heard
+        segment = {"text": f" {text}", "no_speech_prob": no_speech, "avg_logprob": sure}
+        return httpx2.Response(200, json={"text": text, "segments": [segment]})
 
     def _embed(self, body: Any) -> httpx2.Response:
         assert body["outputDimensionality"] == 768

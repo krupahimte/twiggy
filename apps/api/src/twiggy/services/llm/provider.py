@@ -1,5 +1,6 @@
 """What every provider has in common."""
 
+from collections.abc import Awaitable
 from typing import Protocol
 
 import httpx2
@@ -44,10 +45,30 @@ async def post[W: Wire](
     body: dict[str, JsonValue],
     answer: type[W],
 ) -> W:
+    return read(await _reach(http.post(url, headers=headers, json=body)), answer)
+
+
+async def upload[W: Wire](
+    http: httpx2.AsyncClient,
+    url: str,
+    headers: dict[str, str],
+    fields: dict[str, str],
+    file: tuple[str, bytes, str],
+    answer: type[W],
+) -> W:
+    """Like `post`, with a file: its name, content and media type."""
+    sending = http.post(url, headers=headers, data=fields, files={"file": file})
+    return read(await _reach(sending), answer)
+
+
+async def _reach(sending: Awaitable[httpx2.Response]) -> httpx2.Response:
     try:
-        response = await http.post(url, headers=headers, json=body)
+        return await sending
     except httpx2.RequestError as exc:
         raise ProviderUnreachableError(type(exc).__name__) from exc
+
+
+def read[W: Wire](response: httpx2.Response, answer: type[W]) -> W:
     status = response.status_code
     if status == 429:
         raise ProviderBusyError

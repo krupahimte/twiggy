@@ -15,9 +15,23 @@ from twiggy.domain.llm import (
     ToolResult,
     UserMessage,
 )
-from twiggy.services.llm.provider import Wire, post
+from twiggy.services.llm.provider import Wire, post, upload
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
+TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+# Whisper invents words for noise, often polite ones, and says itself how sure it is.
+NO_SPEECH = 0.6
+UNSURE = -1.0
+
+
+class Segment(Wire):
+    text: str
+    no_speech_prob: float = 0
+    avg_logprob: float = 0
+
+
+class Transcript(Wire):
+    segments: list[Segment] = []
 
 
 class Function(Wire):
@@ -131,3 +145,31 @@ class Groq:
             input_tokens=answer.usage.prompt_tokens,
             output_tokens=answer.usage.completion_tokens,
         )
+
+
+class GroqWhisper:
+    """Speech to text for browsers that cannot do it themselves."""
+
+    def __init__(self, http: httpx2.AsyncClient, key: SecretStr, model: str) -> None:
+        self.http = http
+        self.key = key
+        self.model = model
+
+    async def transcribe(self, audio: bytes, media_type: str) -> str:
+        fields = {
+            "model": self.model,
+            "response_format": "verbose_json",
+            "temperature": "0",
+            # Hindi then comes in Latin letters, like the phrases that confirm an order.
+            "language": "en",
+        }
+        headers = {"Authorization": f"Bearer {self.key.get_secret_value()}"}
+        # Groq goes by the ending of the name.
+        file = (f"speech.{media_type.partition('/')[2]}", audio, media_type)
+        found = await upload(self.http, TRANSCRIBE_URL, headers, fields, file, Transcript)
+        heard = [
+            segment.text.strip()
+            for segment in found.segments
+            if segment.no_speech_prob < NO_SPEECH and segment.avg_logprob > UNSURE
+        ]
+        return " ".join(heard)

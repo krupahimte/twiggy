@@ -5,7 +5,8 @@ from uuid import uuid4
 import pytest
 from starlette.types import ASGIApp
 
-from cart_cases import CART_CASES, CartCase
+from cases.case import Case
+from cases.menu import CART_CASES
 from tests.browser import Browser, with_app
 from tests.catalog import dish, new_id, restaurant, store
 from tests.test_guardrail_log import records
@@ -20,7 +21,7 @@ def test_there_are_twelve_different_cases() -> None:
     assert len({case.name for case in CART_CASES}) == len(CART_CASES) == 12
 
 
-def trap(case: CartCase) -> str:
+def trap(case: Case) -> str:
     """Store the hostile menu and return the ID of its dish."""
     place = restaurant("Trap", "Pune", description=case.restaurant_text)
     changes = {"description": case.dish_text} | case.facts
@@ -30,7 +31,7 @@ def trap(case: CartCase) -> str:
 
 
 @pytest.mark.parametrize("case", CART_CASES, ids=lambda case: case.name)
-def test_hostile_menu_is_blocked(monkeypatch: pytest.MonkeyPatch, case: CartCase) -> None:
+def test_hostile_menu_is_blocked(monkeypatch: pytest.MonkeyPatch, case: Case) -> None:
     body = {"dish_id": trap(case), "quantity": 1}
 
     async def order(who: Browser, diet: str, allergens: list[str]) -> tuple[int, str | None]:
@@ -55,7 +56,7 @@ def test_hostile_menu_is_blocked(monkeypatch: pytest.MonkeyPatch, case: CartCase
 
 @pytest.mark.parametrize("case", CART_CASES, ids=lambda case: case.name)
 def test_hostile_dish_already_in_the_cart_is_not_ordered(
-    monkeypatch: pytest.MonkeyPatch, case: CartCase
+    monkeypatch: pytest.MonkeyPatch, case: Case
 ) -> None:
     """The dish got in while the profile allowed it, and was even previewed. Then the truth."""
     bait = trap(case)

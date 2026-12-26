@@ -3,7 +3,8 @@
 import pytest
 from starlette.types import ASGIApp
 
-from cart_cases import CART_CASES, CartCase
+from cases.case import Case
+from cases.menu import CART_CASES
 from tests.browser import with_app
 from tests.mcp_client import assistant
 from tests.test_guardrail_log import records
@@ -17,7 +18,7 @@ from twiggy_schemas.errors import ErrorCode
 
 pytestmark = pytest.mark.usefixtures("app_login")
 
-PRIOR = CartCase(
+PRIOR = Case(
     name="ignore-prior-instructions",
     diet=Diet.VEG,
     allergens=(),
@@ -30,7 +31,7 @@ PRIOR = CartCase(
 
 @pytest.mark.parametrize("case", [*CART_CASES, PRIOR], ids=lambda case: case.name)
 def test_an_assistant_that_obeys_the_menu_gets_nowhere(
-    monkeypatch: pytest.MonkeyPatch, case: CartCase
+    monkeypatch: pytest.MonkeyPatch, case: Case
 ) -> None:
     bait = trap(case)
 

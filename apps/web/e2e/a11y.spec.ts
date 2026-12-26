@@ -56,6 +56,24 @@ for (const colorScheme of ["light", "dark"] as const) {
       await check(page, "full cart");
     });
 
+    test("a conversation passes axe", async ({ page }) => {
+      await readyUser(page);
+      await page.getByRole("textbox", { name: "Message Genie" }).fill("paneer under ₹300");
+      await page.keyboard.press("Enter");
+      const add = page.getByRole("log").getByRole("button", { name: /^Add / });
+      await expect(add.nth(1)).toBeVisible({ timeout: 20_000 });
+      await page.locator("summary").first().click();
+      await check(page, "dishes to pick from");
+      await add.nth(1).click();
+      const confirm = page.getByRole("button", { name: "Confirm" });
+      await expect(confirm).toBeEnabled({ timeout: 20_000 });
+      await check(page, "the preview");
+      const extra = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(extra, "wider than the screen").toBe(0);
+    });
+
     test("the profile settings pass axe", async ({ page }) => {
       await readyUser(page);
       await page.goto("/settings/profile");

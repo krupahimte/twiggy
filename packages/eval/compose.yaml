@@ -1,0 +1,6 @@
+# On top of the usual setup, with a database of its own: one model for every call, and no failover,
+# so that numbers can be compared and a run can't use up the fallback's small daily limit.
+services:
+  api:
+    environment:
+      LLM_EVAL_PINNED: gemini-3.5-flash-lite

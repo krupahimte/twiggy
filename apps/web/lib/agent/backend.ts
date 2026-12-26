@@ -12,12 +12,13 @@ export const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
 /** The API refused. `response` can be passed on to the browser, which knows the format. */
 export class Refused extends TurnError {
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly body: unknown,
-  ) {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(message: string, status: number, body: unknown) {
     super(message);
+    this.status = status;
+    this.body = body;
   }
 }
 

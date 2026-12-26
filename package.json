@@ -15,6 +15,8 @@
     "schemas:generate": "pnpm --filter @twiggy/schemas run generate",
     "test": "pnpm --recursive --if-present run test",
     "tokens:generate": "pnpm --filter @twiggy/schemas run tokens",
+    "eval:up": "pnpm --filter @twiggy/eval run up",
+    "eval:down": "pnpm --filter @twiggy/eval run down",
     "test:e2e": "pnpm --filter @twiggy/web run test:e2e"
   },
   "devDependencies": {

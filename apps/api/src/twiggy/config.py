@@ -77,12 +77,17 @@ class Settings(DatabaseSettings):
     gemini_api_key: SecretStr
     groq_api_key: SecretStr
     openrouter_api_key: SecretStr | None = None
-    llm_primary: str = "gemini-2.0-flash"
-    llm_fallback: str = "groq-llama-3.3-70b"
-    llm_critic: str = "gemini-2.0-flash-lite"
+    llm_primary: str = "gemini-3.8-flash"
+    llm_fallback: str = "openai/gpt-oss-120b"
+    llm_critic: str = "gemini-3.5-flash-lite"
     llm_tertiary: str | None = None
+    # For the eval runner only. Always this model and no failover, so that evals cannot use up
+    # Groq's small daily limit.
+    llm_eval_pinned: Annotated[str, Field(pattern=r"^gemini-")] | None = None
     llm_rate_limit_gemini_rpm: int = Field(default=12, ge=1)
-    llm_rate_limit_groq_rpm: int = Field(default=25, ge=1)
+    llm_rate_limit_groq_rpm: int = Field(default=8, ge=1)
+    llm_daily_cap_gemini: int = Field(default=1500, ge=1)
+    llm_daily_cap_groq: int = Field(default=90, ge=1)
     llm_daily_warn_ratio: float = Field(default=0.8, gt=0, le=1)
     llm_paid: bool = False
 

@@ -36,6 +36,9 @@ def test_reads_the_environment_and_applies_defaults() -> None:
     assert settings.allowed_origins == ("https://a.example", "https://b.example")
     assert settings.voice_confirm_phrases == ("confirm", "yes", "place order", "haan", "order kar")
     assert settings.llm_paid is False
+    assert (settings.llm_daily_cap_gemini, settings.llm_daily_cap_groq) == (1500, 90)
+    assert (settings.llm_rate_limit_gemini_rpm, settings.llm_rate_limit_groq_rpm) == (12, 8)
+    assert settings.llm_eval_pinned is None
     assert settings.log_level == "info"
 
 
@@ -92,6 +95,8 @@ def test_local_skips_only_the_length_check(monkeypatch: pytest.MonkeyPatch) -> N
         ("ALLOWED_ORIGINS", ","),
         ("VOICE_CONFIRM_PHRASES", " , "),
         ("LLM_DAILY_WARN_RATIO", "80"),
+        # Evals must never use up Groq's daily limit.
+        ("LLM_EVAL_PINNED", "openai/gpt-oss-120b"),
         ("LOG_LEVEL", "loud"),
         ("OTEL_EXPORTER_OTLP_ENDPOINT", "api.honeycomb.io"),
     ],

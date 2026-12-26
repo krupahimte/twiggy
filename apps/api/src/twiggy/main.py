@@ -17,6 +17,7 @@ from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
 from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
+from twiggy.repositories.llm_usage_repo import LlmUsageRepo
 from twiggy.repositories.menu_cache_repo import MenuCacheRepo
 from twiggy.repositories.order_channel_repo import OrderChannelRepo
 from twiggy.repositories.order_repo import OrderRepo
@@ -33,6 +34,10 @@ from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.eval_service import EvalService
 from twiggy.services.guardrail_service import GuardrailService
+from twiggy.services.llm.gemini import Gemini
+from twiggy.services.llm.groq import Groq
+from twiggy.services.llm.provider import create_http
+from twiggy.services.llm_service import Line, LlmService, Models
 from twiggy.services.order_service import OrderService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
@@ -61,9 +66,10 @@ def create_app() -> RequestIdMiddleware:
             settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
         )
     )
-    # Neither connects until it is first used.
+    # None of them connects until it is first used.
     engine = create_engine()
     redis = create_redis(settings.redis_url.get_secret_value())
+    http = create_http()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -73,6 +79,7 @@ def create_app() -> RequestIdMiddleware:
         worker.cancel()
         with suppress(asyncio.CancelledError):
             await worker
+        await http.aclose()
         await redis.aclose()
         await engine.dispose()
 
@@ -104,6 +111,22 @@ def create_app() -> RequestIdMiddleware:
     checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
+    app.state.llm_service = LlmService(
+        Line.of(
+            Gemini(http, settings.gemini_api_key),
+            settings.llm_rate_limit_gemini_rpm,
+            settings.llm_daily_cap_gemini,
+            settings.llm_daily_warn_ratio,
+        ),
+        Line.of(
+            Groq(http, settings.groq_api_key),
+            settings.llm_rate_limit_groq_rpm,
+            settings.llm_daily_cap_groq,
+            settings.llm_daily_warn_ratio,
+        ),
+        Models(settings.llm_primary, settings.llm_fallback, settings.llm_eval_pinned),
+        LlmUsageRepo(redis),
+    )
     schedule = OrderScheduleRepo(redis)
     step = timedelta(seconds=settings.order_step_seconds)
     orders_service = OrderService(

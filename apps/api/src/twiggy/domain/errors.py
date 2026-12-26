@@ -291,6 +291,22 @@ class DatabaseUnavailableError(UpstreamError):
     code = ErrorCode.UPSTREAM_DB_UNAVAILABLE
 
 
+class LlmUnavailableError(UpstreamError):
+    code = ErrorCode.UPSTREAM_LLM_UNAVAILABLE
+
+
+class LlmExhaustedError(UpstreamError):
+    """Every language model we may use has reached a limit."""
+
+    code = ErrorCode.UPSTREAM_LLM_EXHAUSTED
+    status = 503
+    message = "The assistant has reached its limit for now. Try again later."
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__({"retry_after_seconds": retry_after})
+        self.retry_after = retry_after
+
+
 class CsrfMismatchError(TwiggyError):
     code = ErrorCode.AUTH_CSRF_MISMATCH
     status = 403

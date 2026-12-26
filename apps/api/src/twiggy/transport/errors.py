@@ -14,7 +14,12 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from twiggy.domain.errors import SessionExpiredError, TwiggyError, WeakPasswordError
+from twiggy.domain.errors import (
+    LlmExhaustedError,
+    SessionExpiredError,
+    TwiggyError,
+    WeakPasswordError,
+)
 from twiggy.transport.cookies import end_session
 from twiggy_schemas.errors import ErrorBody, ErrorCode, ErrorResponse
 
@@ -95,7 +100,10 @@ async def _twiggy(request: Request, exc: Exception) -> JSONResponse:
         end_session(request)
     if exc.status >= 500:
         log.error("upstream_failed", code=exc.code, exc_info=exc)
-    return _envelope(exc.code, exc.message, exc.status, exc.details)
+    response = _envelope(exc.code, exc.message, exc.status, exc.details)
+    if isinstance(exc, LlmExhaustedError):
+        response.headers["Retry-After"] = str(exc.retry_after)
+    return response
 
 
 async def _validation(request: Request, exc: Exception) -> JSONResponse:

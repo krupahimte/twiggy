@@ -25,7 +25,7 @@ from tests.test_token_routes import new_token, signed_in
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
 from twiggy.transport.mcp.tools import TOOLS
-from twiggy.transport.rest import cart, orders, restaurants
+from twiggy.transport.rest import cart, groups, orders, restaurants
 from twiggy_schemas.common import Request
 
 pytestmark = pytest.mark.usefixtures("app_login")
@@ -42,8 +42,16 @@ SAME: dict[str, tuple[Callable[..., Any], set[str]]] = {
     "place_order": (orders.place, set()),
     "track_order": (orders.order, {"order_id"}),
     "cancel_order": (orders.cancel, {"order_id"}),
+    "start_group_order": (groups.create, set()),
+    "view_group_order": (groups.group, {"group_id"}),
+    "add_group_item": (groups.add_item, {"group_id"}),
+    "update_group_item": (groups.change_item, {"group_id", "item_id"}),
+    "remove_group_item": (groups.remove_item, {"group_id", "item_id"}),
+    "close_group_order": (groups.close, {"group_id"}),
+    "preview_group_order": (groups.preview, {"group_id"}),
+    "place_group_order": (groups.place, {"group_id"}),
 }
-READING = {"search_restaurants", "get_menu", "view_cart", "track_order"}
+READING = {"search_restaurants", "get_menu", "view_cart", "track_order", "view_group_order"}
 
 
 def request_model(route: Callable[..., Any]) -> type[Request] | None:
@@ -91,7 +99,7 @@ def with_assistant(
 
 
 @pytest.mark.parametrize("era", ERAS)
-def test_the_ten_tools_are_listed(monkeypatch: pytest.MonkeyPatch, era: str) -> None:
+def test_all_tools_are_listed(monkeypatch: pytest.MonkeyPatch, era: str) -> None:
     async def work(app: ASGIApp) -> None:
         me, _ = await signed_in(app, f"list-{era}")
         async with assistant(app, (await new_token(me))["token"], era) as ai:
@@ -133,7 +141,7 @@ def test_only_the_idempotency_key_has_no_argument() -> None:
         for kind in inspect.get_annotations(route).values()
         if any(isinstance(m, params.Header) for m in getattr(kind, "__metadata__", ()))
     }
-    assert headers == {"place_order"}
+    assert headers == {"place_order", "place_group_order"}
 
 
 def test_a_refusal_is_an_answer_and_is_recorded(monkeypatch: pytest.MonkeyPatch) -> None:

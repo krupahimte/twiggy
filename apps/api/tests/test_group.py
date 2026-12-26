@@ -14,12 +14,16 @@ from starlette.types import ASGIApp
 
 from tests.browser import SITE, Browser, with_app
 from tests.llm import FakeProviders, question, verdict
+from tests.mcp_client import assistant
 from tests.test_cart_routes import menu
 from tests.test_cart_service import owner
 from tests.test_guardrail_log import records
+from tests.test_mcp_tools import refused as tool_refused
+from tests.test_mcp_tools import use
 from tests.test_order_place import orders_of, place, previewed
 from tests.test_order_preview import customer, fill, rows
 from tests.test_order_stream import watching
+from tests.test_token_routes import new_token
 from twiggy.db.models import Dish, GroupCart, GroupParticipant, GuardrailLog, Order
 from twiggy.domain.errors import RedisUnavailableError
 from twiggy.repositories.group_channel_repo import GroupChannelRepo
@@ -556,6 +560,33 @@ def test_the_critic_reads_for_each_person(monkeypatch: pytest.MonkeyPatch) -> No
     with_app(monkeypatch, work, providers=FakeProviders(critic))
 
 
+def test_assistants_can_do_the_same(monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = menu(dal={"price_paise": 5000})
+
+    async def work(app: ASGIApp) -> None:
+        me, user_id = await customer(app)
+        async with assistant(app, (await new_token(me))["token"]) as ai:
+            made = await use(ai, "start_group_order", restaurant_id=ids["place"])
+            group = Group(app, me, made)
+            mine = {"group_id": group.id}
+            guest, _ = await group.join(diet="veg")
+            theirs = (await group.add(guest, ids["dal"]))["item"]["id"]
+            await use(ai, "add_group_item", **mine, dish_id=ids["dal"], quantity=1)
+            await use(ai, "update_group_item", **mine, item_id=theirs, quantity=2)
+            assert (await use(ai, "view_group_order", **mine))["grand_total_paise"] == 15000
+            left = await use(ai, "remove_group_item", **mine, item_id=theirs)
+            assert left["grand_total_paise"] == 5000
+            assert (await use(ai, "close_group_order", **mine))["status"] == "closed"
+            shown = await use(ai, "preview_group_order", **mine)
+            yes = {"confirmation_id": shown["confirmation_id"]}
+            placed = await use(ai, "place_group_order", **mine, **yes)
+            assert "delivery_address" not in placed
+            assert (await use(ai, "place_group_order", **mine, **yes))["id"] == placed["id"]
+        assert await orders_of(user_id) == 1
+
+    with_app(monkeypatch, work)
+
+
 def test_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GROUPS_ENABLED", "false")
     ids = menu(dal={})
@@ -565,5 +596,9 @@ def test_switched_off(monkeypatch: pytest.MonkeyPatch) -> None:
         assert (await me.send("POST", "/groups", {"restaurant_id": ids["place"]}))[0] == 404
         async with watching(me, uuid4(), "groups") as stream:
             assert stream.status == 404
+        async with assistant(app, (await new_token(me))["token"]) as ai:
+            assert not [one for one in (await ai.list_tools()).tools if "group" in one.name]
+            with pytest.raises(Exception, match="no tool with this name"):
+                await tool_refused(ai, "start_group_order", restaurant_id=ids["place"])
 
     with_app(monkeypatch, work)

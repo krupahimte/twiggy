@@ -3,9 +3,23 @@ import { dynamicTool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { Approval } from "./confirm.ts";
 import { asData } from "./data.ts";
-import { answerOf, type GenieMessage, outcomeOf, SHOW_DISHES, toolParts } from "./messages.ts";
+import {
+  answerOf,
+  type GenieMessage,
+  outcomeOf,
+  SHOW_DISHES,
+  START_GROUP,
+  toolParts,
+} from "./messages.ts";
 
 const PLACE_ORDER = "place_order";
+/**
+ * The only tools for group orders that Genie has. The rest of the shop's would let the model
+ * change or place a group's order, and no code here checks that the user agreed to that. In a
+ * group, people do this themselves on its page.
+ */
+const GROUP_TOOLS = new Set([START_GROUP, "view_group_order"]);
+const isOffLimits = (name: string) => name.includes("group") && !GROUP_TOOLS.has(name);
 
 const ShowDishesSchema = z.strictObject({
   message: z
@@ -101,7 +115,12 @@ export function turnTools(
   };
   // Whatever a tool returns goes through here, also when an old conversation is sent again.
   const toModelOutput = ({ output }: { output: unknown }) => {
-    const { structuredContent } = (output ?? {}) as { structuredContent?: unknown };
+    let { structuredContent } = (output ?? {}) as { structuredContent?: unknown };
+    if (structuredContent && typeof structuredContent === "object") {
+      // Whoever has the link can join, so it goes to the user only.
+      const { share_url: link, ...rest } = structuredContent as Record<string, unknown>;
+      if (link) structuredContent = { ...rest, share_url: "Shown to the user as a card." };
+    }
     return outcomeOf(output).ok
       ? { type: "text" as const, value: asData(structuredContent) }
       : { type: "error-text" as const, value: asData(structuredContent) };
@@ -110,7 +129,7 @@ export function turnTools(
   const tools: ToolSet = {};
   for (const [name, original] of Object.entries(shop)) {
     const { execute } = original;
-    if (!execute) continue;
+    if (!execute || isOffLimits(name)) continue;
     tools[name] = dynamicTool({
       description: original.description as string | undefined,
       inputSchema: original.inputSchema,

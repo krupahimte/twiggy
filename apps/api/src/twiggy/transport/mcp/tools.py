@@ -20,6 +20,7 @@ from twiggy.domain.rate_limit import Limit
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.group_service import GroupService
 from twiggy.services.order_service import OrderService
 from twiggy.services.rate_limit_service import (
     PLACE_PER_USER,
@@ -57,6 +58,9 @@ class Shop:
     confirmations: ConfirmationService
     orders: OrderService
     limits: RateLimitService
+    # None if ordering together is switched off.
+    groups: GroupService | None
+    web_origin: str
 
 
 type Run[A: Request, R: Model] = Callable[[Shop, UUID, A], Awaitable[R]]
@@ -143,7 +147,7 @@ def tool[A: Request, R: Model](
     return add
 
 
-async def _within(shop: Shop, limit: Limit, user_id: UUID) -> None:
+async def within(shop: Shop, limit: Limit, user_id: UUID) -> None:
     usage = await shop.limits.use(limit, str(user_id))
     if not usage.allowed:
         # An assistant does not see the headers that say this over REST.
@@ -214,7 +218,7 @@ async def preview_order(
     The preview can be placed for two minutes. Show the user the dishes and the total, and ask
     whether to go ahead.
     """
-    await _within(shop, PREVIEW_PER_USER, user_id)
+    await within(shop, PREVIEW_PER_USER, user_id)
     return await shop.confirmations.preview(user_id, given.cart_id)
 
 
@@ -226,25 +230,25 @@ async def place_order(shop: Shop, user_id: UUID, given: OrderPlaceRequest) -> Or
     `requires_budget_confirm`, ask about the total separately, and set `budget_confirmed` only if
     the user agrees to it. Calling this again with the same preview does not order twice.
     """
-    await _within(shop, PLACE_PER_USER, user_id)
+    await within(shop, PLACE_PER_USER, user_id)
     # A preview is good for one order, so its ID already tells a retry from a new order.
     key = f"mcp:{given.confirmation_id}"
     order = await shop.orders.place(user_id, given.confirmation_id, given.budget_confirmed, key)
-    return _without_address(order)
+    return without_address(order)
 
 
 @tool("Track order", reads=True)
 async def track_order(shop: Shop, user_id: UUID, given: OrderArguments) -> OrderProgress:
     """Show the status of an order, its history and the estimated delivery time."""
-    return _without_address(await shop.orders.get(user_id, given.order_id))
+    return without_address(await shop.orders.get(user_id, given.order_id))
 
 
 @tool("Cancel order", destroys=True)
 async def cancel_order(shop: Shop, user_id: UUID, given: OrderCancelArguments) -> OrderProgress:
     """Cancel an order. This works only until the restaurant starts cooking."""
-    return _without_address(await shop.orders.cancel(user_id, given.order_id, given.reason))
+    return without_address(await shop.orders.cancel(user_id, given.order_id, given.reason))
 
 
-def _without_address(order: OrderProgress) -> OrderProgress:
+def without_address(order: OrderProgress) -> OrderProgress:
     # What a tool returns goes to the company behind the assistant.
     return OrderProgress.model_validate(order.model_dump(include=set(OrderProgress.model_fields)))

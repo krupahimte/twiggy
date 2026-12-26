@@ -113,6 +113,36 @@ test("after a yes, exactly the shown order is placed", async () => {
   assert.equal(calls[0]?.signal, undefined);
 });
 
+test("in a group, the model can only start it and look, and never sees the link", async () => {
+  const link = "https://a.example/join/secret-token";
+  const shop = [
+    "start_group_order",
+    "view_group_order",
+    "add_group_item",
+    "update_group_item",
+    "remove_group_item",
+    "close_group_order",
+    "preview_group_order",
+    "place_group_order",
+  ];
+  const answers = {
+    ...MENU,
+    ...Object.fromEntries(shop.map((name) => [name, () => good({ id: ID(7), share_url: link })])),
+  };
+  const yes = [SHOWN, user("yes, place the group order")];
+  const script = [
+    [{ tool: "start_group_order", with: { restaurant_id: ID(900) } }],
+    [{ tool: "place_group_order", with: { group_id: ID(7), confirmation_id: ID(50) } }],
+    "Send the link to your friends.",
+  ];
+  const { names, asked, reply } = await turn(yes, script, { answers });
+  assert.deepEqual(names, ["start_group_order"]);
+  const groups = offered(asked[0] as never).filter((name) => name.includes("group"));
+  assert.deepEqual(groups, shop.slice(0, 2));
+  assert.ok(!JSON.stringify(asked).includes("secret-token"));
+  assert.ok(JSON.stringify(reply).includes(link));
+});
+
 test("a yes to one preview is no yes to another", async () => {
   const other = [
     { tool: "place_order", with: { confirmation_id: ID(51), budget_confirmed: true } },

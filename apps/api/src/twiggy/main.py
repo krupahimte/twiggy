@@ -205,6 +205,7 @@ def create_app() -> RequestIdMiddleware:
     # Several origins may be allowed. The first is where the web app lives.
     web_origin = settings.allowed_origins[0]
     background: list[Worker] = [simulator, writer]
+    groups_service = None
     if settings.groups_enabled:
         groups_service = GroupService(
             GroupRepo(factory),
@@ -225,7 +226,7 @@ def create_app() -> RequestIdMiddleware:
     app.state.proxy_secret = settings.proxy_secret
     secure = settings.twiggy_env != "local"
     app.state.guest_cookies = GuestCookies(settings.session_secret, secure)
-    shop = Shop(catalog, carts, confirmations, orders_service, limits)
+    shop = Shop(catalog, carts, confirmations, orders_service, limits, groups_service, web_origin)
     mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
     app.router.routes.append(mcp.route)
     add_error_handlers(app)

@@ -26,6 +26,7 @@ from starlette.types import Receive, Scope, Send
 from twiggy.services.rate_limit_service import MCP_PER_TOKEN
 from twiggy.transport.auth import token_user
 from twiggy.transport.mcp.tools import TOOLS, Shop
+from twiggy.transport.mcp.tools_group import GROUP
 
 INSTRUCTIONS = """\
 Order food from restaurants for the signed-in user.
@@ -42,7 +43,10 @@ user's diet or allergens, explain why and offer another dish.
 
 
 def build_server(shop: Shop) -> Server:
-    listing = [tool.listing() for tool in TOOLS.values()]
+    offered = {
+        name: tool for name, tool in TOOLS.items() if shop.groups is not None or name not in GROUP
+    }
+    listing = [tool.listing() for tool in offered.values()]
 
     async def list_tools(
         ctx: ServerRequestContext[Any], params: PaginatedRequestParams | None
@@ -52,7 +56,7 @@ def build_server(shop: Shop) -> Server:
     async def call_tool(
         ctx: ServerRequestContext[Any], params: CallToolRequestParams
     ) -> CallToolResult:
-        tool = TOOLS.get(params.name)
+        tool = offered.get(params.name)
         if tool is None:
             raise MCPError(INVALID_PARAMS, "There is no tool with this name.")
         assert ctx.request is not None

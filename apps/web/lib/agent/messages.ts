@@ -15,6 +15,7 @@ export type GenieMessage = UIMessage<TurnFacts, { placed: Placed }>;
 export type ToolPart = DynamicToolUIPart;
 
 export const SHOW_DISHES = "show_dishes";
+export const START_GROUP = "start_group_order";
 /** Tools that change what is in the cart. */
 export const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "remove_from_cart"]);
 

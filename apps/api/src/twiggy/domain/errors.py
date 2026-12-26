@@ -355,6 +355,28 @@ class RateLimitError(TwiggyError):
     message = "Too many attempts. Wait a minute and try again."
 
 
+class VoiceSessionExpiredError(TwiggyError):
+    """Unknown, or somebody else's."""
+
+    code = ErrorCode.VOICE_SESSION_EXPIRED
+    status = 410
+    message = "This voice session has ended. Start voice mode again."
+
+
+class VoiceFallbackUnavailableError(TwiggyError):
+    code = ErrorCode.VOICE_FALLBACK_UNAVAILABLE
+    status = 503
+    message = "Voice doesn't work right now. You can still type."
+
+
+class RecordingRejectedError(TwiggyError):
+    """No sound, a format we don't take, or far too long."""
+
+    code = ErrorCode.VALIDATION_OUT_OF_RANGE
+    status = 422
+    message = "This recording can't be read."
+
+
 class GroupExpiredError(TwiggyError):
     code = ErrorCode.GROUP_EXPIRED
     status = 410

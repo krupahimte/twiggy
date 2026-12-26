@@ -1,14 +1,22 @@
-"""Voice sessions and the spoken confirmation check."""
+"""Voice sessions, the spoken confirmation check and speech to text."""
 
 from typing import Literal
 from uuid import UUID
 
 from twiggy_schemas.common import FreeText, Model, Request, Timestamp
-from twiggy_schemas.enums import SttProvider, VoiceEndReason
+from twiggy_schemas.enums import SttProvider, TtsProvider, VoiceEndReason
+
+
+class VoicePhrasesResponse(Model):
+    """What a user may say to confirm an order, to be shown to them."""
+
+    phrases: list[str]
 
 
 class VoiceSessionCreateRequest(Request):
     stt_provider: SttProvider
+    # "none" if the browser cannot speak.
+    tts_provider: TtsProvider = TtsProvider.WEB_SPEECH
 
 
 class VoiceSessionResponse(Model):
@@ -30,3 +38,9 @@ class VoiceConfirmResponse(Model):
 
     accepted: bool
     reason: Literal["no_phrase_match"] | None = None
+
+
+class VoiceTranscriptResponse(Model):
+    """What was said. Empty if the recording holds no clear speech."""
+
+    transcript: str

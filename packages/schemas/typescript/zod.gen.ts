@@ -523,6 +523,42 @@ export const AgentCompletionResponseSchema = z.object({
 export type AgentCompletionResponse = z.infer<typeof AgentCompletionResponseSchema>;
 
 /**
+ * AgentTurnCall
+ *
+ * One tool call as it really ran, with the answer that the model saw.
+ */
+export const AgentTurnCallSchema = z.strictObject({
+  name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  arguments: JsonValueSchema,
+  result: JsonValueSchema,
+  ms: z.int().gte(0),
+});
+
+export type AgentTurnCall = z.infer<typeof AgentTurnCallSchema>;
+
+/**
+ * AgentTurnLogRequest
+ *
+ * A finished turn that began with speech, with all that is needed to play it again.
+ */
+export const AgentTurnLogRequestSchema = z.strictObject({
+  session_id: z.uuid(),
+  turn_index: z.int().gte(0).lte(32767),
+  voice_session_id: z.uuid(),
+  user_message: z.string().min(1).max(4000),
+  system_prompt: z.string().min(1).max(20000),
+  tool_definitions: z.array(AgentToolSchema).max(32),
+  llm_model: z.string().min(1).max(120),
+  llm_provider: z.string().min(1).max(120),
+  llm_params: z.record(z.string(), JsonValueSchema),
+  tool_calls: z.array(AgentTurnCallSchema).max(256),
+  final_output: z.string().max(40000),
+  latency_ms: z.int().gte(0),
+});
+
+export type AgentTurnLogRequest = z.infer<typeof AgentTurnLogRequestSchema>;
+
+/**
  * ErrorBody
  */
 export const ErrorBodySchema = z.object({
@@ -991,7 +1027,7 @@ export type StatusResponse = z.infer<typeof StatusResponseSchema>;
 /**
  * SttProvider
  */
-export const SttProviderSchema = z.enum(["web_speech", "gemini_live"]);
+export const SttProviderSchema = z.enum(["web_speech", "groq_whisper"]);
 
 export type SttProvider = z.infer<typeof SttProviderSchema>;
 
@@ -1060,6 +1096,13 @@ export const ToolErrorResponseSchema = z.object({
 });
 
 export type ToolErrorResponse = z.infer<typeof ToolErrorResponseSchema>;
+
+/**
+ * TtsProvider
+ */
+export const TtsProviderSchema = z.enum(["web_speech", "none"]);
+
+export type TtsProvider = z.infer<typeof TtsProviderSchema>;
 
 /**
  * UserSummary
@@ -1159,10 +1202,22 @@ export const VoiceEndReasonSchema = z.enum(["user_exit", "timeout", "error", "sw
 export type VoiceEndReason = z.infer<typeof VoiceEndReasonSchema>;
 
 /**
+ * VoicePhrasesResponse
+ *
+ * What a user may say to confirm an order, to be shown to them.
+ */
+export const VoicePhrasesResponseSchema = z.object({
+  phrases: z.array(z.string()),
+});
+
+export type VoicePhrasesResponse = z.infer<typeof VoicePhrasesResponseSchema>;
+
+/**
  * VoiceSessionCreateRequest
  */
 export const VoiceSessionCreateRequestSchema = z.strictObject({
   stt_provider: SttProviderSchema,
+  tts_provider: TtsProviderSchema.optional().default("web_speech"),
 });
 
 export type VoiceSessionCreateRequest = z.infer<typeof VoiceSessionCreateRequestSchema>;
@@ -1185,3 +1240,14 @@ export const VoiceSessionResponseSchema = z.object({
 });
 
 export type VoiceSessionResponse = z.infer<typeof VoiceSessionResponseSchema>;
+
+/**
+ * VoiceTranscriptResponse
+ *
+ * What was said. Empty if the recording holds no clear speech.
+ */
+export const VoiceTranscriptResponseSchema = z.object({
+  transcript: z.string(),
+});
+
+export type VoiceTranscriptResponse = z.infer<typeof VoiceTranscriptResponseSchema>;

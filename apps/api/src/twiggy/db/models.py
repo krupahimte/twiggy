@@ -454,7 +454,7 @@ class GroupCartItem(Base):
 class VoiceSession(Base):
     __tablename__ = "voice_sessions"
     __table_args__ = (
-        CheckConstraint("stt_provider IN ('web_speech','gemini_live')", name="voice_stt"),
+        CheckConstraint("stt_provider IN ('web_speech','groq_whisper')", name="voice_stt"),
         CheckConstraint("tts_provider IN ('web_speech','none')", name="voice_tts"),
         CheckConstraint(
             "ended_reason IN ('user_exit','timeout','error','switched_to_text')",

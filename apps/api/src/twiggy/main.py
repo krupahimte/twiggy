@@ -32,6 +32,7 @@ from twiggy.repositories.restaurant_repo import RestaurantRepo
 from twiggy.repositories.session_repo import SessionRepo
 from twiggy.repositories.token_repo import TokenRepo
 from twiggy.repositories.user_repo import UserRepo
+from twiggy.repositories.voice_repo import VoiceRepo
 from twiggy.services.auth_service import AuthService
 from twiggy.services.cart_service import CartService
 from twiggy.services.catalog_service import CatalogService
@@ -42,7 +43,7 @@ from twiggy.services.group_service import GroupService
 from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.llm.embeddings import GeminiEmbedder
 from twiggy.services.llm.gemini import Gemini
-from twiggy.services.llm.groq import Groq
+from twiggy.services.llm.groq import Groq, GroqWhisper
 from twiggy.services.llm.provider import create_http
 from twiggy.services.llm_service import Line, LlmService, Models
 from twiggy.services.memory_service import MemoryService
@@ -50,6 +51,7 @@ from twiggy.services.order_service import OrderService
 from twiggy.services.profile_service import ProfileService
 from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
 from twiggy.services.token_service import TokenService
+from twiggy.services.voice_service import VoiceService
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
@@ -70,6 +72,7 @@ from twiggy.transport.rest import (
     orders,
     restaurants,
     tokens,
+    voice,
 )
 from twiggy.transport.rest import eval as eval_tokens
 from twiggy.transport.rest.agent import WebAppOnly
@@ -222,6 +225,21 @@ def create_app() -> RequestIdMiddleware:
         background.append(GroupSweeper(groups_service))
         app.include_router(groups.router, prefix="/api/v1", dependencies=[Depends(guard)])
         app.include_router(group_stream.router)
+    if settings.voice_enabled:
+        app.state.voice_service = VoiceService(
+            VoiceRepo(factory),
+            confirmations,
+            GuardrailLogRepo(factory),
+            settings.voice_confirm_phrases,
+            GroqWhisper(http, settings.groq_api_key, settings.voice_stt_model)
+            if settings.voice_stt_fallback
+            else None,
+            LlmUsageRepo(redis),
+            settings.voice_daily_cap_stt,
+        )
+        app.include_router(voice.router, prefix="/api/v1", dependencies=[Depends(guard)])
+        web_app_only = Depends(WebAppOnly(settings.proxy_secret))
+        app.include_router(agent.voice_router, dependencies=[web_app_only])
     app.state.web_origin = web_origin
     app.state.proxy_secret = settings.proxy_secret
     secure = settings.twiggy_env != "local"

@@ -45,7 +45,7 @@ class GroupStatus(StrEnum):
 
 class SttProvider(StrEnum):
     WEB_SPEECH = "web_speech"
-    GEMINI_LIVE = "gemini_live"
+    GROQ_WHISPER = "groq_whisper"
 
 
 class TtsProvider(StrEnum):

@@ -20,9 +20,11 @@ from twiggy.domain.llm import (
     ToolSpec,
     UserMessage,
 )
+from twiggy.domain.turn import VoiceTurn
 from twiggy.services.llm_service import LlmService
 from twiggy.services.memory_service import MemoryService
 from twiggy.services.rate_limit_service import AGENT_PER_USER, MCP_PER_TOKEN
+from twiggy.services.voice_service import VoiceService
 from twiggy.transport.auth import AuthenticatedUser, token_user
 from twiggy.transport.rate_limit import count
 from twiggy_schemas.agent import (
@@ -33,6 +35,7 @@ from twiggy_schemas.agent import (
     AgentMemoriesResponse,
     AgentMessage,
     AgentToolCall,
+    AgentTurnLogRequest,
     AgentUserMessage,
 )
 
@@ -115,3 +118,21 @@ async def memories(
     memory: Annotated[MemoryService, Depends(memory_service)],
 ) -> AgentMemoriesResponse:
     return AgentMemoriesResponse(memories=await memory.recall(user.id, body.text))
+
+
+# Apart from the others, because it exists only with voice mode.
+voice_router = APIRouter(prefix="/internal/agent")
+
+
+def voice_service(request: Request) -> VoiceService:
+    service: VoiceService = request.app.state.voice_service
+    return service
+
+
+@voice_router.post("/turns", status_code=204)
+async def keep_turn(
+    body: AgentTurnLogRequest,
+    user: Annotated[AuthenticatedUser, Depends(agent_user)],
+    voice: Annotated[VoiceService, Depends(voice_service)],
+) -> None:
+    await voice.add_turn(user.id, VoiceTurn(**body.model_dump()))

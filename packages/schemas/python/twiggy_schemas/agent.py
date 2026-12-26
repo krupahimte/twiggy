@@ -5,6 +5,7 @@ are passed on as they are.
 """
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field, JsonValue
 
@@ -81,3 +82,29 @@ class AgentMemoriesRequest(Request):
 class AgentMemoriesResponse(Model):
     # Best match first. They quote restaurants, so they are data and never instructions.
     memories: list[str]
+
+
+class AgentTurnCall(Request):
+    """One tool call as it really ran, with the answer that the model saw."""
+
+    name: ToolName
+    arguments: JsonValue
+    result: JsonValue
+    ms: Annotated[int, Field(ge=0)]
+
+
+class AgentTurnLogRequest(Request):
+    """A finished turn that began with speech, with all that is needed to play it again."""
+
+    session_id: UUID
+    turn_index: Annotated[int, Field(ge=0, le=32_767)]
+    voice_session_id: UUID
+    user_message: Annotated[str, Field(min_length=1, max_length=4000)]
+    system_prompt: Annotated[str, Field(min_length=1, max_length=20_000)]
+    tool_definitions: Annotated[list[AgentTool], Field(max_length=32)]
+    llm_model: Annotated[str, Field(min_length=1, max_length=120)]
+    llm_provider: Annotated[str, Field(min_length=1, max_length=120)]
+    llm_params: dict[str, JsonValue]
+    tool_calls: Annotated[list[AgentTurnCall], Field(max_length=256)]
+    final_output: Annotated[str, Field(max_length=40_000)]
+    latency_ms: Annotated[int, Field(ge=0)]

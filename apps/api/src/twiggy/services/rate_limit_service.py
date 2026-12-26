@@ -11,6 +11,9 @@ MCP_PER_TOKEN = Limit("mcp-token", requests=60, window=timedelta(minutes=1))
 PREVIEW_PER_USER = Limit("preview-user", requests=20, window=timedelta(minutes=1))
 # Model calls. One message takes up to eight, usually two to four.
 AGENT_PER_USER = Limit("agent-user", requests=30, window=timedelta(minutes=1))
+# Speech to text costs us something for every second.
+STT_PER_USER = Limit("stt-user", requests=20, window=timedelta(minutes=1))
+VOICE_PER_USER = Limit("voice-user", requests=60, window=timedelta(minutes=1))
 # Guessing a link is hopeless, but looking one up needs no account.
 INVITE_PER_IP = Limit("invite-ip", requests=60, window=timedelta(minutes=1))
 JOIN_PER_LINK = Limit("join-link", requests=300, window=timedelta(hours=1))

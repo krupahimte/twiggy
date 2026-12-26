@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from starlette.types import ASGIApp
+from structlog.testing import capture_logs
 
 from tests.browser import SITE, Browser, with_app
 from tests.mcp_client import ERAS, assistant, post
@@ -72,5 +73,21 @@ def test_sixty_messages_a_minute_per_token(monkeypatch: pytest.MonkeyPatch) -> N
         assert (await post(app, Authorization=idle))[0] == 200
         # REST has its own count.
         assert (await Browser(app).send("GET", "/me", Authorization=busy))[0] == 200
+
+    with_app(monkeypatch, work)
+
+
+def test_logs_name_the_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def work(app: ASGIApp) -> None:
+        me, _ = await signed_in(app, "mcp-logged")
+        token = bearer((await new_token(me))["token"])
+        with capture_logs() as logs:
+            for given in (token, bearer("twg_nope")):
+                await post(app, Authorization=given)
+        requests = [entry for entry in logs if entry["event"] == "request"]
+        assert [(entry["route"], entry["status"]) for entry in requests] == [
+            ("/mcp", 200),
+            ("/mcp", 401),
+        ]
 
     with_app(monkeypatch, work)

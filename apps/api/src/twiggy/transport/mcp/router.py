@@ -20,14 +20,12 @@ from mcp_types import (
     PaginatedRequestParams,
 )
 from starlette.requests import Request
+from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
 from twiggy.services.rate_limit_service import MCP_PER_TOKEN
 from twiggy.transport.auth import token_user
 from twiggy.transport.mcp.tools import TOOLS, Shop
-
-PATH = "/mcp"
-
 
 INSTRUCTIONS = """\
 Order food from restaurants for the signed-in user.
@@ -72,6 +70,7 @@ def build_server(shop: Shop) -> Server:
 
 class McpEndpoint:
     def __init__(self, server: Server, origins: tuple[str, ...]) -> None:
+        self.route = Route("/mcp", self)
         self.sessions = StreamableHTTPSessionManager(
             server,
             stateless=True,
@@ -84,6 +83,8 @@ class McpEndpoint:
         )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        # Logs and traces name the request after this. Only FastAPI's own routes set it.
+        scope["route"] = self.route
         request = Request(scope, receive)
         request.state.user = await token_user(request, MCP_PER_TOKEN)
         await self.sessions.handle_request(scope, receive, send)

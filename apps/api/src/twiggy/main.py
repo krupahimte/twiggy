@@ -7,7 +7,6 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, FastAPI
 from opentelemetry import trace
-from starlette.routing import Route
 
 from twiggy.config import Settings
 from twiggy.db.redis import create_redis
@@ -43,7 +42,6 @@ from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
-from twiggy.transport.mcp.router import PATH as MCP_PATH
 from twiggy.transport.mcp.router import McpEndpoint, build_server
 from twiggy.transport.mcp.tools import Shop
 from twiggy.transport.rate_limit import LimitByAddress, RateLimitHeadersMiddleware
@@ -141,7 +139,7 @@ def create_app() -> RequestIdMiddleware:
     app.include_router(order_stream.router)
     shop = Shop(catalog, carts, confirmations, orders_service, limits)
     mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
-    app.router.routes.append(Route(MCP_PATH, mcp))
+    app.router.routes.append(mcp.route)
     add_error_handlers(app)
     app.add_middleware(RateLimitHeadersMiddleware)
     app.add_middleware(

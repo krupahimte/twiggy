@@ -367,7 +367,8 @@ def test_a_tool_that_hangs_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(TOOLS["view_cart"].__dict__, "seconds", 0.1)
 
     async def work(ai: Client, me: Browser) -> None:
-        assert (await refused(ai, "view_cart"))["code"] == "INTERNAL"
+        async with asyncio.timeout(10):
+            assert (await refused(ai, "view_cart"))["code"] == "INTERNAL"
 
     with_assistant(monkeypatch, work)
 

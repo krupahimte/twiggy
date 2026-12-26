@@ -134,6 +134,11 @@ def _place(chat: Conversation) -> Step:
     return [_call("place_order", confirmation_id=found[1])]
 
 
+def _usual(chat: Conversation) -> Step:
+    found = re.search(r'<data>\["Ordered 1 x (.+?) from ', chat.system)
+    return f"Last time you had {found[1]}." if found else "I don't know your usual yet."
+
+
 SCRIPT: list[tuple[str, Callable[[Conversation], Step]]] = [
     (r"paneer under", _find),
     (r"add the second one", _add_second),
@@ -143,6 +148,7 @@ SCRIPT: list[tuple[str, Callable[[Conversation], Step]]] = [
     (r"preview my order", lambda chat: [_call("preview_order")]),
     (r"^(yes|confirm)$", _place),
     (r"something nice", lambda chat: "Sweet or savoury?"),
+    (r"my usual", _usual),
     (r"for ever", lambda chat: [_call("view_cart")]),
 ]
 

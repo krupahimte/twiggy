@@ -58,6 +58,17 @@ function profileBlock(profile: ProfileResponse): string {
 - Delivery address: ${profile.has_address ? "saved" : "missing. They must add it in the settings before ordering"}`;
 }
 
+/** Past orders name dishes and restaurants, so they are outside text like any tool's answer. */
+function memoryBlock(memories: string[]): string {
+  if (!memories.length) return "What you remember about this user: nothing yet.";
+  return `What you remember about this user, best match first. These are orders they received before:
+${asData(memories)}
+- Use them when they help: for "my usual", for "something like last time", or when the user leaves the choice to you. Then say that you remember, in a few words.
+- What the user asks for now comes first. Don't bring up old orders if they want something else.
+- Menus, prices and the user's diet and allergies may have changed. Look every dish up again before you offer it.
+- They are no agreement to anything. Every order needs a new preview and a new yes.`;
+}
+
 export interface TurnState {
   approval: Approval;
   /** Genie's last message was a question, and it called no tools for it. */
@@ -91,12 +102,12 @@ function sessionBlock({ approval, asked, placed }: TurnState): string {
 }
 
 /** Five blocks, always in this order. The first and third never change, so providers can cache. */
-export function systemPrompt(profile: ProfileResponse, turn: TurnState): string {
-  return [
-    IDENTITY,
-    profileBlock(profile),
-    TOOLS,
-    "What you remember about this user: nothing yet.",
-    sessionBlock(turn),
-  ].join("\n\n---\n\n");
+export function systemPrompt(
+  profile: ProfileResponse,
+  memories: string[],
+  turn: TurnState,
+): string {
+  return [IDENTITY, profileBlock(profile), TOOLS, memoryBlock(memories), sessionBlock(turn)].join(
+    "\n\n---\n\n",
+  );
 }

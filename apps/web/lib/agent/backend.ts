@@ -1,14 +1,19 @@
 import {
   AgentCompletionResponseSchema,
+  AgentMemoriesResponseSchema,
   ErrorResponseSchema,
   MeResponseSchema,
   TokenCreatedResponseSchema,
 } from "@twiggy/schemas";
 import type { z } from "zod";
+import { type GenieMessage, textOf } from "./messages.ts";
 import type { Ask } from "./model.ts";
 import { SAY, TurnError } from "./turn.ts";
 
 export const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
+
+// Longer than the API itself tries.
+const RECALL_MS = 4_000;
 
 /** The API refused. `response` can be passed on to the browser, which knows the format. */
 export class Refused extends TurnError {
@@ -73,14 +78,31 @@ export async function borrowToken(visitor: Headers): Promise<Pass> {
 export const me = (token: string) =>
   send("/api/v1/me", MeResponseSchema, { headers: { authorization: `Bearer ${token}` } });
 
+const internal = (token: string, body: unknown, secret = process.env.PROXY_SECRET) =>
+  json(
+    "POST",
+    { authorization: `Bearer ${token}`, ...(secret && { "x-proxy-secret": secret }) },
+    body,
+  );
+
 export const askRouter =
-  (token: string, secret = process.env.PROXY_SECRET): Ask =>
+  (token: string): Ask =>
   (body, signal) =>
     send("/internal/agent/complete", AgentCompletionResponseSchema, {
-      ...json(
-        "POST",
-        { authorization: `Bearer ${token}`, ...(secret && { "x-proxy-secret": secret }) },
-        body,
-      ),
+      ...internal(token, body),
       signal,
     });
+
+/** The user's past orders that fit how this chat began. Genie also works without them. */
+export async function recall(token: string, messages: GenieMessage[]): Promise<string[]> {
+  const first = messages.find(({ role }) => role === "user");
+  const text = first ? textOf(first).trim() : "";
+  if (!text) return [];
+  try {
+    const init = { ...internal(token, { text }), signal: AbortSignal.timeout(RECALL_MS) };
+    return (await send("/internal/agent/memories", AgentMemoriesResponseSchema, init)).memories;
+  } catch (error) {
+    console.error("agent_recall_failed", String(error));
+    return [];
+  }
+}

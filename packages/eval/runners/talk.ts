@@ -8,7 +8,7 @@ import {
 } from "@twiggy/schemas";
 import { readUIMessageStream } from "ai";
 import type { z } from "zod";
-import { API, askRouter, me } from "../../../apps/web/lib/agent/backend.ts";
+import { API, askRouter, me, recall } from "../../../apps/web/lib/agent/backend.ts";
 import { isYes } from "../../../apps/web/lib/agent/confirm.ts";
 import { openShop } from "../../../apps/web/lib/agent/mcp-client.ts";
 import {
@@ -154,12 +154,17 @@ export async function talk(intent: Intent, secret: string, pace: Pace): Promise<
     const before = pace.waited;
     let error: string | null = null;
     let message: GenieMessage | undefined;
-    const [{ profile }, shop] = await Promise.all([me(token), openShop(token)]);
+    const [{ profile }, memories, shop] = await Promise.all([
+      me(token),
+      recall(token, messages),
+      openShop(token),
+    ]);
     if (!profile) throw new Error("the eval user has no profile");
     const stream = runTurn({
       model,
       shop: await shop.tools(),
       profile,
+      memories,
       messages,
       signal: new AbortController().signal,
       onDone: () => shop.close(),

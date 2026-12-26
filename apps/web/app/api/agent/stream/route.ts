@@ -1,7 +1,7 @@
 import { createUIMessageStreamResponse, safeValidateUIMessages } from "ai";
 import { after } from "next/server";
 import { z } from "zod";
-import { askRouter, borrowToken, me, Refused } from "@/lib/agent/backend";
+import { askRouter, borrowToken, me, Refused, recall } from "@/lib/agent/backend";
 import { openShop } from "@/lib/agent/mcp-client";
 import { type GenieMessage, textOf } from "@/lib/agent/messages";
 import { routerModel } from "@/lib/agent/model";
@@ -58,8 +58,9 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const pass = await borrowToken(request.headers);
     cleanups.push(pass.revoke);
-    const [{ profile }, shop] = await Promise.all([
+    const [{ profile }, memories, shop] = await Promise.all([
       me(pass.token),
+      recall(pass.token, messages),
       openShop(pass.token).then((client) => {
         cleanups.unshift(() => client.close());
         return client.tools();
@@ -76,6 +77,7 @@ export async function POST(request: Request): Promise<Response> {
       model: routerModel(askRouter(pass.token)),
       shop,
       profile,
+      memories,
       messages,
       signal: request.signal,
       onDone: () => cleanUp().finally(done),

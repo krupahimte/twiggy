@@ -97,6 +97,8 @@ export interface Turn {
   model: LanguageModelV4;
   shop: ToolSet;
   profile: ProfileResponse;
+  /** Past orders that fit this chat, in words. */
+  memories: string[];
   messages: GenieMessage[];
   signal: AbortSignal;
   /** Runs after everything else, also after an error or when the user has left. */
@@ -107,11 +109,11 @@ export interface Turn {
 
 /** One message from the user, and everything Genie does about it. */
 export function runTurn(turn: Turn): ReadableStream<UIMessageChunk> {
-  const { model, shop, profile, messages, signal, onDone } = turn;
+  const { model, shop, profile, memories, messages, signal, onDone } = turn;
   const { turnMs = TURN_MS, graceMs = GRACE_MS } = turn;
   const approval = approvalIn(messages);
   const { tools, active, ms, settled } = turnTools(shop, approval, messages);
-  const system = systemPrompt(profile, {
+  const system = systemPrompt(profile, memories, {
     approval,
     asked: askedAlready(messages),
     placed: placedIn(messages),

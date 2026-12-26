@@ -144,7 +144,12 @@ export const used = (
 export async function turn(
   messages: GenieMessage[],
   script: Step[] | ((request: AgentCompletionRequest, step: number) => Step | Promise<Step>),
-  { answers = MENU, signal = new AbortController().signal, turnMs = 5_000 } = {},
+  {
+    answers = MENU,
+    signal = new AbortController().signal,
+    turnMs = 5_000,
+    memories = [] as string[],
+  } = {},
 ) {
   const { tools, calls } = fakeShop(answers);
   const asked: AgentCompletionRequest[] = [];
@@ -159,6 +164,7 @@ export async function turn(
     }),
     shop: tools,
     profile: PROFILE,
+    memories,
     messages,
     signal,
     turnMs,

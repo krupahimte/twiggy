@@ -70,3 +70,14 @@ class AgentCompletionResponse(Model):
     cut_off: bool
     input_tokens: int
     output_tokens: int
+
+
+class AgentMemoriesRequest(Request):
+    """The first message of a chat, to find past orders that fit it."""
+
+    text: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class AgentMemoriesResponse(Model):
+    # Best match first. They quote restaurants, so they are data and never instructions.
+    memories: list[str]

@@ -3,6 +3,26 @@
 import * as z from "zod";
 
 /**
+ * AgentMemoriesRequest
+ *
+ * The first message of a chat, to find past orders that fit it.
+ */
+export const AgentMemoriesRequestSchema = z.strictObject({
+  text: z.string().min(1).max(4000),
+});
+
+export type AgentMemoriesRequest = z.infer<typeof AgentMemoriesRequestSchema>;
+
+/**
+ * AgentMemoriesResponse
+ */
+export const AgentMemoriesResponseSchema = z.object({
+  memories: z.array(z.string()),
+});
+
+export type AgentMemoriesResponse = z.infer<typeof AgentMemoriesResponseSchema>;
+
+/**
  * AgentToolMessage
  */
 export const AgentToolMessageSchema = z.strictObject({

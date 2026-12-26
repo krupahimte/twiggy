@@ -21,13 +21,16 @@ from twiggy.domain.llm import (
     UserMessage,
 )
 from twiggy.services.llm_service import LlmService
+from twiggy.services.memory_service import MemoryService
 from twiggy.services.rate_limit_service import AGENT_PER_USER, MCP_PER_TOKEN
-from twiggy.transport.auth import token_user
+from twiggy.transport.auth import AuthenticatedUser, token_user
 from twiggy.transport.rate_limit import count
 from twiggy_schemas.agent import (
     AgentAssistantMessage,
     AgentCompletionRequest,
     AgentCompletionResponse,
+    AgentMemoriesRequest,
+    AgentMemoriesResponse,
     AgentMessage,
     AgentToolCall,
     AgentUserMessage,
@@ -53,10 +56,16 @@ def llm_service(request: Request) -> LlmService:
     return service
 
 
-async def agent_user(request: Request) -> None:
+def memory_service(request: Request) -> MemoryService:
+    service: MemoryService = request.app.state.memory_service
+    return service
+
+
+async def agent_user(request: Request) -> AuthenticatedUser:
     user = await token_user(request, MCP_PER_TOKEN)
     # The agent gets a new token for each message, so only the user's own count holds.
     await count(request, request.app.state.rate_limits, AGENT_PER_USER, str(user.id))
+    return user
 
 
 Llm = Annotated[LlmService, Depends(llm_service)]
@@ -97,3 +106,12 @@ async def complete(body: AgentCompletionRequest, llm: Llm) -> AgentCompletionRes
         input_tokens=answer.input_tokens,
         output_tokens=answer.output_tokens,
     )
+
+
+@router.post("/memories")
+async def memories(
+    body: AgentMemoriesRequest,
+    user: Annotated[AuthenticatedUser, Depends(agent_user)],
+    memory: Annotated[MemoryService, Depends(memory_service)],
+) -> AgentMemoriesResponse:
+    return AgentMemoriesResponse(memories=await memory.recall(user.id, body.text))

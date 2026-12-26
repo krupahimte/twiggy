@@ -80,10 +80,17 @@ export function trimmed(messages: GenieMessage[]): GenieMessage[] {
   );
 }
 
-/** Genie asks one question at most, so a question without any tool call was that one. */
+/**
+ * Genie asks one question at most. A question after a search is about what to do next, but one
+ * after no more than a look at the cart asked what the user meant, so it was that one.
+ */
 function askedAlready(messages: GenieMessage[]): boolean {
   const last = messages.filter(({ role }) => role === "assistant").at(-1);
-  return Boolean(last && toolParts(last).length === 0 && textOf(last).includes("?"));
+  return Boolean(
+    last &&
+      toolParts(last).every(({ toolName }) => toolName === "view_cart") &&
+      textOf(last).includes("?"),
+  );
 }
 
 export interface Turn {

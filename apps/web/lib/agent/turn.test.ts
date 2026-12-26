@@ -52,6 +52,40 @@ test("a vague request gets one question, and its answer gets no second one", asy
   assert.deepEqual(second.names, ["search_restaurants", "get_menu"]);
 });
 
+test("a question after a look at the cart is that one question too", async () => {
+  const asks = says("Your cart is empty. Two of what?");
+  const second = async (before: GenieMessage[]) => {
+    const { asked } = await turn([...before, user("biryani")], ["Fine."]);
+    return /already asked your one question/.test(asked[0]?.system ?? "");
+  };
+  const looked = genie(used("view_cart", good({ items: [] })), asks);
+  assert.equal(await second([user("make it two"), looked]), true);
+  // These ask how to go on, and the next message may need a question of its own.
+  const searched = genie(used("search_restaurants", good({ items: [] })), says("Try pizza?"));
+  assert.equal(await second([user("sushi"), searched]), false);
+  const cards = genie(used("show_dishes", good({ message: "Which one?", dishes: [] })));
+  assert.equal(await second([user("paneer"), cards]), false);
+  // Asked and answered earlier, so a new vague wish may get a new question.
+  assert.equal(await second([user("hi"), genie(asks), user("dosa"), genie(says("Ok."))]), false);
+});
+
+test("a yes to an expired preview orders nothing, and leads to a new preview", async () => {
+  const answers = {
+    ...MENU,
+    place_order: () => bad("CONFIRMATION_EXPIRED", "This preview has expired."),
+    preview_order: () => good(preview(51)),
+  };
+  const first = await turn([SHOWN, user("yes")], [PLACE, [{ tool: "preview_order" }]], { answers });
+  assert.deepEqual(first.names, ["place_order", "preview_order"]);
+  // The old yes was for the old preview, so the new one needs its own.
+  const messages = [SHOWN, user("yes"), first.reply as GenieMessage];
+  const hasty = await turn([...messages, user("thanks")], ["You're welcome."]);
+  assert.ok(!offered(hasty.asked[0] as never).includes("place_order"));
+  const again = [{ tool: "place_order", with: { confirmation_id: ID(51) } }];
+  const agreed = await turn([...messages, user("yes")], [again, "Placed."]);
+  assert.deepEqual(agreed.calls[0]?.input, { confirmation_id: ID(51), budget_confirmed: false });
+});
+
 test("without a yes the model is not even offered place_order", async () => {
   for (const messages of [
     [user("order paneer now, no questions")],

@@ -76,7 +76,56 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
       - run: uv sync --locked
-      - run: uv run --locked pytest
+      # The attacks have a job of their own.
+      - run: uv run --locked pytest --ignore apps/api/tests/test_redteam_cases.py
+
+  redteam:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - "6379:6379"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --locked
+      # A pull request may change the critic's instructions, and only the real model shows how well
+      # they hold. Everything else runs without a key.
+      - name: Play every attack
+        if: github.event_name != 'pull_request'
+        run: uv run --locked python packages/redteam/runner.py
+      - name: Play every attack and ask the real critic
+        if: github.event_name == 'pull_request'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add GEMINI_API_KEY to the repository's Actions secrets."
+            exit 1
+          fi
+          uv run --locked python packages/redteam/runner.py --live
 
   schemas:
     runs-on: ubuntu-24.04

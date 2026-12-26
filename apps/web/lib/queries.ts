@@ -107,6 +107,8 @@ export function useReloadCartAndOrder() {
 export const usePlaceOrder = () =>
   useMutation({ mutationFn: api.placeOrder, onSettled: useReloadCartAndOrder() });
 
+const RECONNECT_MS = 3_000;
+
 /** The order that is on its way, with its status as it changes. */
 export function useActiveOrder() {
   const client = useQueryClient();
@@ -119,27 +121,43 @@ export function useActiveOrder() {
   const id = order.data?.id;
   useEffect(() => {
     if (!id) return;
-    const events = new EventSource(`/events/orders/${id}`);
+    let events: EventSource;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A new connection tells everything from the start, and the status must not jump back.
+    let latest = "";
     const show = (status: OrderSummary["status"]) =>
       client.setQueryData<OrderSummary | null>(
         ACTIVE_ORDER,
         (now) => now && (now.id === id ? { ...now, status } : now),
       );
-    events.addEventListener("status_changed", ({ data }) => {
-      const event = StatusChangedEventSchema.safeParse(JSON.parse(data));
-      if (event.success) show(event.data.status);
-    });
-    // The server has nothing more to say after these two.
-    for (const [name, status] of [
-      ["delivered", "DELIVERED"],
-      ["cancelled", "CANCELLED"],
-    ] as const) {
-      events.addEventListener(name, () => {
-        show(status);
-        events.close();
+    const connect = () => {
+      events = new EventSource(`/events/orders/${id}`);
+      events.addEventListener("status_changed", ({ data }) => {
+        const event = StatusChangedEventSchema.safeParse(JSON.parse(data));
+        if (!event.success || event.data.at <= latest) return;
+        latest = event.data.at;
+        show(event.data.status);
       });
-    }
-    return () => events.close();
+      // The server has nothing more to say after these two.
+      for (const [name, status] of [
+        ["delivered", "DELIVERED"],
+        ["cancelled", "CANCELLED"],
+      ] as const) {
+        events.addEventListener(name, () => {
+          show(status);
+          events.close();
+        });
+      }
+      // Browsers come back by themselves after a lost connection, but give up after an error page.
+      events.addEventListener("error", () => {
+        if (events.readyState === EventSource.CLOSED) timer = setTimeout(connect, RECONNECT_MS);
+      });
+    };
+    connect();
+    return () => {
+      clearTimeout(timer);
+      events.close();
+    };
   }, [client, id]);
   return order;
 }

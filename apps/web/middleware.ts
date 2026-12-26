@@ -5,7 +5,7 @@ const API = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8000";
 
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (pathname.startsWith("/api/v1/") || pathname.startsWith("/events/")) {
+  if (pathname.startsWith("/api/v1/")) {
     const headers = proxyHeaders(request.headers, process.env.PROXY_SECRET);
     return NextResponse.rewrite(new URL(pathname + search, API), { request: { headers } });
   }
@@ -17,5 +17,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/v1/:path*", "/events/:path*", "/chat/:path*", "/settings/:path*", "/onboarding"],
+  matcher: ["/api/v1/:path*", "/chat/:path*", "/settings/:path*", "/onboarding"],
 };

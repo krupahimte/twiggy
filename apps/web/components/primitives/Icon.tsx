@@ -1,0 +1,38 @@
+// One set, drawn on a 24px grid with the same line, so icons look alike everywhere.
+const PATHS = {
+  alert: "M12 8v5m0 3.5v.01M12 3 2.8 19.5h18.4L12 3Z",
+  cart: "M3 4h2.2l2.3 11h10.2L20 7.5H6M9 19.5v.01m7-.01v.01",
+  chat: "M4 5h16v11H10l-4.5 3.5V16H4V5Z",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  chili: "M7 8c-.5 6 3 11 13 11-6-2-8-5.5-8-11a2.5 2.5 0 0 0-5 0Zm2.5-2.5C9.5 4 10.5 3 12 3",
+  clock: "M12 7.5V12l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  close: "m6 6 12 12M18 6 6 18",
+  copy: "M9 9h11v11H9V9Zm-3 6H4V4h11v2",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  minus: "M6 12h12",
+  plus: "M12 6v12M6 12h12",
+  settings: "M4 7h9m4 0h3M4 17h3m4 0h9M15 5v4M9 15v4",
+  signOut: "M10 4H5v16h5m4-12 4 4-4 4m4-4H9",
+  star: "m12 4 2.4 5.2 5.6.7-4.2 3.9 1.1 5.6L12 16.6l-4.9 2.8 1.1-5.6L4 9.9l5.6-.7L12 4Z",
+  trash: "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10.5 11v5m3-5v5",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+/** Always decorative: the text next to it, or the button's label, says what it means. */
+export function Icon({ name, className = "size-4" }: { name: IconName; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

@@ -15,6 +15,10 @@ type Watcher = (talking: boolean) => void;
 export class Mic {
   readonly stream: MediaStream;
   level = 0;
+  /** Whether someone is talking right now. Never true without a meter. */
+  talking = false;
+  /** As `talking`, but false as soon as they pause. */
+  loud = false;
   private readonly context: AudioContext | null;
   private readonly timer: ReturnType<typeof setInterval> | undefined;
   private readonly watchers = new Set<Watcher>();
@@ -34,8 +38,9 @@ export class Mic {
     this.timer = setInterval(() => {
       analyser.getFloatTimeDomainData(samples);
       this.level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
-      const talking = activity.hear(this.level);
-      for (const watcher of this.watchers) watcher(talking);
+      this.talking = activity.hear(this.level);
+      this.loud = activity.loud;
+      for (const watcher of this.watchers) watcher(this.talking);
     }, TICK_MS);
   }
 

@@ -3,6 +3,8 @@ import type { VoiceChoice } from "@twiggy/schemas";
 const FEMALE = /\b(female|zira|heera|neerja|samantha|veena|aria|jenny|kalpana|sonia|libby)\b/i;
 const MALE = /\b(male|ravi|david|mark|prabhat|rishi|hemant|guy|daniel|ryan)\b/i;
 const LIST_MS = 600;
+const SLOWEST_START_MS = 3_000;
+const SLOWEST_LETTER_MS = 150;
 
 /** Picks an Indian voice if there is one, then any English one. Names are all we have to go by. */
 export function pickVoice<V extends { name: string; lang: string }>(
@@ -18,7 +20,8 @@ export function pickVoice<V extends { name: string; lang: string }>(
 
 /** Long texts are cut into sentences, because some browsers fall silent in the middle. */
 export const sentencesOf = (text: string): string[] =>
-  (text.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|[.!?]|\n|$)+/g) ?? [])
+  text
+    .split(/(?<=[.!?])\s+|\n+/)
     .map((one) => one.trim())
     .filter(Boolean);
 
@@ -71,7 +74,7 @@ export class Speaker {
         utterance.onend = () => resolve();
         utterance.onerror = () => resolve();
         // In case the browser never says that it has finished.
-        setTimeout(resolve, 3_000 + sentence.length * 150);
+        setTimeout(resolve, SLOWEST_START_MS + sentence.length * SLOWEST_LETTER_MS);
       });
       synth.speak(utterance);
       await Promise.race([over, stop]);

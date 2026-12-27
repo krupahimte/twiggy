@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, type RefObject, useEffect, useState } from "react";
 import { Button } from "@/components/primitives/Button";
+import { Icon } from "@/components/primitives/Icon";
 import { t } from "@/lib/strings";
 
 const MAX_LENGTH = 2000;
@@ -12,6 +13,8 @@ const isTyping = (target: EventTarget | null) =>
 
 export function Composer({
   inputRef,
+  talkRef,
+  onTalk,
   onSend,
   onStop,
   busy,
@@ -21,6 +24,9 @@ export function Composer({
   placeholder,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  talkRef: RefObject<HTMLButtonElement | null>;
+  /** Opens voice mode. Missing if there is none. */
+  onTalk?: () => void;
   onSend: (text: string) => void;
   onStop: () => void;
   busy: boolean;
@@ -35,14 +41,16 @@ export function Composer({
 
   useEffect(() => {
     const focus = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!["/", "v", "V"].includes(event.key)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (isTyping(event.target) || document.querySelector("[role=dialog]")) return;
       event.preventDefault();
-      inputRef.current?.focus();
+      if (event.key === "/") inputRef.current?.focus();
+      else talkRef.current?.click();
     };
     document.addEventListener("keydown", focus);
     return () => document.removeEventListener("keydown", focus);
-  }, [inputRef]);
+  }, [inputRef, talkRef]);
 
   const send = () => {
     const message = text.trim();
@@ -84,6 +92,19 @@ export function Composer({
         enterKeyHint="send"
         className="field field-sizing-content max-h-40 min-h-11 flex-1 resize-none py-2.5"
       />
+      {onTalk && (
+        <Button
+          ref={talkRef}
+          size="lg"
+          disabled={disabled}
+          onClick={onTalk}
+          aria-label={t.voice.start}
+          title={t.voice.start}
+          className="px-3!"
+        >
+          <Icon name="mic" className="size-5" />
+        </Button>
+      )}
       {busy ? (
         <Button size="lg" disabled={!canStop} onClick={onStop}>
           {t.chat.stop}

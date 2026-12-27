@@ -1,6 +1,7 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CartSummary, LiveCart } from "@/components/cart/LiveCart";
 import { Composer } from "@/components/chat/Composer";
@@ -10,10 +11,12 @@ import { Button } from "@/components/primitives/Button";
 import { Icon } from "@/components/primitives/Icon";
 import { Sheet } from "@/components/primitives/Modal";
 import { ErrorNotice } from "@/components/primitives/Notice";
+import { VoiceOverlay } from "@/components/voice/VoiceOverlay";
 import { answerOf, CART_TOOLS, type Placed, textOf, toolParts } from "@/lib/agent/messages";
 import { canRepeat, useGenie } from "@/lib/genie";
 import { useActiveOrder, useMe, useReloadCartAndOrder } from "@/lib/queries";
 import { t } from "@/lib/strings";
+import { VOICE_OFFERED } from "@/lib/voice/settings";
 import { UnfinishedProfile } from "../UnfinishedProfile";
 
 const CHANGES = new Set([...CART_TOOLS, "place_order", "cancel_order"]);
@@ -27,6 +30,27 @@ export function ChatScreen() {
   const [cart, setCart] = useState(false);
   const [editing, setEditing] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const talk = useRef<HTMLButtonElement>(null);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  const router = useRouter();
+  const { sessionId } = useParams<{ sessionId?: string }>();
+  const profile = me.data?.profile;
+  const voiceOffered = VOICE_OFFERED && Boolean(profile?.voice_enabled);
+  const inVoice = voiceOffered && sessionId === chat.id;
+  // After a reload the chat is a new one. A page must never turn on the microphone by itself.
+  useEffect(() => {
+    if (sessionId && !inVoice) router.replace("/chat");
+  }, [sessionId, inVoice, router]);
+  const openVoice = () => {
+    setVoiceNotice(null);
+    setCart(false);
+    router.push(`/chat/${chat.id}/voice`);
+  };
+  const closeVoice = (notice?: string) => {
+    setVoiceNotice(notice ?? null);
+    router.replace("/chat");
+  };
 
   const busy = status === "submitted" || status === "streaming";
   const ready = me.data?.profile !== null;
@@ -39,10 +63,11 @@ export function ChatScreen() {
     if (changes) reload();
   }, [changes, reload]);
 
-  const say = (text: string) => {
+  const say = (text: string, voiceId?: string) => {
     if (busy) return;
     setEditing(false);
-    void sendMessage({ text });
+    setVoiceNotice(null);
+    void sendMessage({ text }, voiceId ? { body: { voice_session_id: voiceId } } : undefined);
   };
   const again = () => (canRepeat(messages) ? void regenerate() : say(t.chat.goOn));
   const edit = () => {
@@ -90,7 +115,7 @@ export function ChatScreen() {
             <Conversation
               messages={messages}
               busy={busy}
-              onSay={say}
+              onSay={(text) => say(text)}
               onEdit={edit}
               onPlaced={onPlaced}
             >
@@ -109,7 +134,7 @@ export function ChatScreen() {
               )}
             </Conversation>
           ) : (
-            <EmptyChat onPick={say} />
+            <EmptyChat onPick={(text) => say(text)} />
           )}
           <div className="grid gap-2 p-4 pt-2 lg:px-6 lg:pb-6">
             {order.data && <OrderStatusStrip key={order.data.id} order={order.data} />}
@@ -117,9 +142,22 @@ export function ChatScreen() {
               <Icon name="cart" />
               <CartSummary />
             </Button>
+            {voiceNotice && (
+              <ErrorNotice
+                action={
+                  <Button size="sm" onClick={() => setVoiceNotice(null)}>
+                    {t.voice.dismiss}
+                  </Button>
+                }
+              >
+                {voiceNotice}
+              </ErrorNotice>
+            )}
             <Composer
               inputRef={composer}
-              onSend={say}
+              talkRef={talk}
+              onTalk={voiceOffered ? openVoice : undefined}
+              onSend={(text) => say(text)}
               onStop={() => void stop()}
               busy={busy}
               canStop={!placing}
@@ -142,6 +180,21 @@ export function ChatScreen() {
       <Sheet open={cart} onClose={() => setCart(false)} title={t.cart.title} side="bottom">
         {panel}
       </Sheet>
+      {inVoice && profile && (
+        <VoiceOverlay
+          choice={profile.voice_choice}
+          messages={messages}
+          busy={busy}
+          error={error ? error.message || t.chat.failed : null}
+          canStop={!placing}
+          status={order.data?.status}
+          returnTo={talk}
+          onSay={say}
+          onStop={() => void stop()}
+          onPlaced={onPlaced}
+          onClose={closeVoice}
+        />
+      )}
     </div>
   );
 }

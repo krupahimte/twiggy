@@ -24,6 +24,8 @@ const allergens: Record<Allergen, string> = {
   sulphites: "Sulphites",
 };
 
+const ANY = new Intl.ListFormat("en-GB", { type: "disjunction" });
+
 /** All text the app shows, in one place so it can be translated. */
 export const t = {
   brand: "Genie",
@@ -405,7 +407,7 @@ export const t = {
 
     confirmTitle: "Confirm?",
     confirmHow: (phrases: string[]) =>
-      `Say ${phrases.map((phrase) => `“${phrase}”`).join(" or ")} to place the order, “edit” to change it.`,
+      `Say ${ANY.format(phrases.map((phrase) => `“${phrase}”`))} to place the order, or “edit” to change it.`,
     askSpoken: (phrase: string) => `Say ${phrase} to place the order, or edit to change it.`,
     sayAgain: "Say it once more.",
     large: (total: string, cap: string) =>

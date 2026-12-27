@@ -11,16 +11,18 @@ const ABOVE_NOISE = 3;
  */
 export class VoiceActivity {
   talking = false;
+  /** Right now, so already false in the pause that `talking` waits out. */
+  loud = false;
   private floor = 0.005;
   private run = 0;
 
   hear(level: number): boolean {
-    const loud = level > Math.max(QUIETEST, this.floor * ABOVE_NOISE);
+    this.loud = level > Math.max(QUIETEST, this.floor * ABOVE_NOISE);
     // Follows a room that gets quieter at once, and one that gets louder within seconds.
     this.floor += (level - this.floor) * (level < this.floor ? 0.3 : 0.01);
-    this.run = loud === this.talking ? 0 : this.run + 1;
+    this.run = this.loud === this.talking ? 0 : this.run + 1;
     if (this.run >= (this.talking ? ENDS_AFTER : STARTS_AFTER)) {
-      this.talking = loud;
+      this.talking = this.loud;
       this.run = 0;
     }
     return this.talking;

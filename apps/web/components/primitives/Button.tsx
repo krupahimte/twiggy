@@ -45,7 +45,7 @@ export function Button({
       {...rest}
       type={type}
       onClick={guard}
-      aria-disabled={loading || undefined}
+      aria-disabled={loading || rest["aria-disabled"]}
       aria-busy={loading || undefined}
       className={look({ variant, size }, className)}
     >

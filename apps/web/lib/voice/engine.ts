@@ -33,7 +33,7 @@ interface Parts {
  */
 export class VoiceEngine {
   state: VoiceState = { phase: "listening", heard: "", missed: false, muted: false };
-  ears: EarParts;
+  private ears: EarParts;
   private readonly parts: Parts;
   private over: string | null = null;
   private turn = 0;
@@ -75,6 +75,12 @@ export class VoiceEngine {
     if (!this.state.muted) this.ears.start();
     await this.parts.speaker.say(text);
     if (turn === this.turn) this.listen();
+  }
+
+  /** For when the browser's own speech recognition gives up. */
+  changeEars(ears: EarParts) {
+    this.ears = ears;
+    if (!this.closed && !this.state.muted && this.state.phase !== "thinking") ears.start();
   }
 
   mute(muted: boolean) {

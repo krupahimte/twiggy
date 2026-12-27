@@ -3,7 +3,8 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import MutableMapping
+from collections.abc import Iterator, MutableMapping
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from typing import Any
@@ -18,6 +19,25 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.request_id import RequestIdMiddleware
+
+
+@contextmanager
+def collector(received: list[tuple[str, str | None, bytes]], header: str) -> Iterator[int]:
+    """Listen for spans, and note the path, one header and the body of each request."""
+
+    class Collector(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            received.append((self.path, self.headers[header], body))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None: ...
+
+    with HTTPServer(("127.0.0.1", 0), Collector) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        yield server.server_port
+        server.shutdown()
 
 
 def test_local_spans_are_one_json_line_each(capsys: pytest.CaptureFixture[str]) -> None:
@@ -119,6 +139,65 @@ def test_real_app_never_prints_the_raw_url() -> None:
     assert "sharesecret" not in done.stdout + done.stderr
 
 
+# Starts the app, asks it one thing and stops it again, as a server does.
+WHOLE_LIFE = """
+import asyncio
+from twiggy.main import create_app
+
+async def main():
+    app = create_app()
+    to_app, from_app = asyncio.Queue(), asyncio.Queue()
+    life = asyncio.create_task(app({"type": "lifespan"}, to_app.get, from_app.put))
+    await to_app.put({"type": "lifespan.startup"})
+    assert (await from_app.get())["type"] == "lifespan.startup.complete"
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        pass
+
+    await app({"type": "http", "method": "GET", "path": "/nowhere",
+               "query_string": b"", "headers": []}, receive, send)
+    await to_app.put({"type": "lifespan.shutdown"})
+    assert (await from_app.get())["type"] == "lifespan.shutdown.complete"
+    print("stopped", flush=True)
+    await life
+    # Without the clean-up at the end of a process, which a killed server never gets to.
+    import os
+    os._exit(0)
+
+asyncio.run(main())
+"""
+
+
+def test_the_last_spans_are_sent_before_the_server_stops() -> None:
+    received: list[tuple[str, str | None, bytes]] = []
+    with collector(received, "Authorization") as port:
+        env = os.environ | {
+            "TWIGGY_ENV": "local",
+            "DATABASE_URL": "postgresql://127.0.0.1:1/unused",
+            "REDIS_URL": "redis://127.0.0.1:1",
+            "SESSION_SECRET": "x",
+            "TWIGGY_FIELD_KEY": "x",
+            "EVAL_SERVICE_SECRET": "x",
+            "ALLOWED_ORIGINS": "http://localhost:3000",
+            "GEMINI_API_KEY": "x",
+            "GROQ_API_KEY": "x",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": f"http://127.0.0.1:{port}/otlp",
+            "OTEL_EXPORTER_OTLP_HEADERS": "Authorization=Basic%20MTIzOmtleQ==",
+        }
+        done = subprocess.run(
+            [sys.executable, "-c", WHOLE_LIFE], env=env, capture_output=True, text=True, timeout=60
+        )
+    assert done.returncode == 0, done.stderr
+    ((path, key, body),) = received
+    assert (path, key) == ("/otlp/v1/traces", "Basic MTIzOmtleQ==")
+    (sent,) = ExportTraceServiceRequest.FromString(body).resource_spans
+    assert [span.name for span in sent.scope_spans[0].spans] == ["GET"]
+    assert "MTIzOmtleQ" not in done.stdout + done.stderr
+
+
 def test_failed_request_marks_the_span_without_the_message() -> None:
     span = request_span("/boom")
     assert span.status.status_code is trace.StatusCode.ERROR
@@ -129,25 +208,13 @@ def test_failed_request_marks_the_span_without_the_message() -> None:
 
 def test_spans_are_sent_to_the_endpoint_with_its_headers() -> None:
     received: list[tuple[str, str | None, bytes]] = []
-
-    class Collector(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            body = self.rfile.read(int(self.headers["Content-Length"]))
-            received.append((self.path, self.headers["x-honeycomb-team"], body))
-            self.send_response(200)
-            self.end_headers()
-
-        def log_message(self, format: str, *args: object) -> None: ...
-
-    with HTTPServer(("127.0.0.1", 0), Collector) as server:
-        Thread(target=server.serve_forever, daemon=True).start()
+    with collector(received, "x-honeycomb-team") as port:
         provider = build_tracer_provider(
-            "production", f"http://127.0.0.1:{server.server_port}/", {"x-honeycomb-team": "key"}
+            "production", f"http://127.0.0.1:{port}/", {"x-honeycomb-team": "key"}
         )
         with provider.get_tracer("test").start_as_current_span("sent"):
             pass
         provider.shutdown()
-        server.shutdown()
 
     ((path, key, body),) = received
     assert (path, key) == ("/v1/traces", "key")

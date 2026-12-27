@@ -83,6 +83,9 @@ from twiggy.workers.group_sweeper import GroupSweeper
 from twiggy.workers.memory_writer import MemoryWriter
 from twiggy.workers.order_simulator import OrderSimulator
 
+# How long stopping may wait for the trace collector.
+FLUSH_MS = 5_000
+
 
 class Worker(Protocol):
     """Something that runs beside the requests until the server stops."""
@@ -93,11 +96,10 @@ class Worker(Protocol):
 def create_app() -> RequestIdMiddleware:
     settings = Settings()
     configure_logging(settings.log_level)
-    trace.set_tracer_provider(
-        build_tracer_provider(
-            settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
-        )
+    tracing = build_tracer_provider(
+        settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
     )
+    trace.set_tracer_provider(tracing)
     # None of them connects until it is first used.
     engine = create_engine()
     redis = create_redis(settings.redis_url.get_secret_value())
@@ -115,6 +117,8 @@ def create_app() -> RequestIdMiddleware:
         await http.aclose()
         await redis.aclose()
         await engine.dispose()
+        # The last spans still wait to be sent, and a host that sleeps when idle stops this often.
+        await asyncio.to_thread(tracing.force_flush, FLUSH_MS)
 
     app = FastAPI(
         title="Twiggy",

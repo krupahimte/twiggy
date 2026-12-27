@@ -21,4 +21,6 @@ USER app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 WORKDIR /app/apps/api
 EXPOSE 8000
-CMD ["uvicorn", "twiggy.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+# Live updates keep connections open for hours, and stopping would wait for them.
+CMD ["uvicorn", "twiggy.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", \
+     "--timeout-graceful-shutdown", "10"]

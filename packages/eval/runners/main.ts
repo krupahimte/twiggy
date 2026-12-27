@@ -14,6 +14,7 @@ import {
 } from "./report.ts";
 import { score } from "./score.ts";
 import { type Run, talk } from "./talk.ts";
+import { share } from "./telemetry.ts";
 
 // One below the API's own limit of 12, so that its queue stays empty.
 const CALLS_PER_MINUTE = 11;
@@ -93,7 +94,7 @@ const report: Report = {
   results,
 };
 const table = summaryTable(summary);
-console.log(`\n${table}\n\n${save(report)}`);
+console.log(`\n${table}\n\n${save(report)}, ${await share(report)}`);
 if (process.env.GITHUB_STEP_SUMMARY) {
   const lines = results.map(resultLine).join("\n");
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${table}\n\n\`\`\`\n${lines}\n\`\`\`\n`);

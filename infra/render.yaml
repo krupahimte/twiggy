@@ -1,0 +1,52 @@
+# The API on Render's free plan. In the dashboard: New, Blueprint, and this file as the path.
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: twiggy-api
+    runtime: docker
+    plan: free
+    # The database and Redis should be in the same place.
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./infra/api.Dockerfile
+    dockerContext: .
+    # Builds are limited on this plan, so a change to the web app alone starts none.
+    buildFilter:
+      paths:
+        - apps/api/**
+        - packages/schemas/python/**
+        - packages/dataset/**
+        - infra/api.Dockerfile
+        - pyproject.toml
+        - uv.lock
+    envVars:
+      - key: TWIGGY_ENV
+        value: production
+      - key: PORT
+        value: "8000"
+      # Render asks for each of these once. None of them may ever be written here.
+      # The database owner's login is missing on purpose: the API must not have it.
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      # Addresses can't be read without it, so it needs a copy outside of Render.
+      - key: TWIGGY_FIELD_KEY
+        sync: false
+      - key: PROXY_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS
+        sync: false
+      - key: EVAL_SERVICE_SECRET
+        generateValue: true

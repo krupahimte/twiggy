@@ -23,7 +23,7 @@ from tests.test_mcp_tools import use
 from tests.test_order_place import orders_of, place, previewed
 from tests.test_order_preview import customer, fill, rows
 from tests.test_order_stream import watching
-from tests.test_token_routes import new_token
+from tests.test_token_routes import new_token, signed_in
 from twiggy.db.models import Dish, GroupCart, GroupParticipant, GuardrailLog, Order
 from twiggy.domain.errors import RedisUnavailableError
 from twiggy.repositories.group_channel_repo import GroupChannelRepo, GroupNews
@@ -77,6 +77,26 @@ async def started(app: ASGIApp, place_id: str, most: int = 10, **profile: Any) -
 async def error(who: Browser, method: str, path: str, body: object = None) -> tuple[int, str]:
     status, answer = await who.send(method, path, body)
     return status, answer["error"]["code"]
+
+
+def test_a_group_that_cannot_start_leaves_a_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    closed, ids = menu(is_open=False, dosa={}), menu(dal={})
+
+    async def work(app: ASGIApp) -> None:
+        host, host_id = await customer(app)
+        body = {"restaurant_id": closed["place"]}
+        assert await error(host, "POST", "/groups", body) == (409, "CART_RESTAURANT_CLOSED")
+        nobody, their_id = await signed_in(app, f"no-profile-{uuid4().hex}")
+        body = {"restaurant_id": ids["place"]}
+        assert await error(nobody, "POST", "/groups", body) == (403, "AUTH_PROFILE_REQUIRED")
+        for user_id, code in (
+            (host_id, "CART_RESTAURANT_CLOSED"),
+            (their_id, "AUTH_PROFILE_REQUIRED"),
+        ):
+            (kept,) = await records(user_id)
+            assert (kept["tool"], kept["payload"]["code"]) == ("start_group_order", code)
+
+    with_app(monkeypatch, work)
 
 
 def test_three_people_order_together(monkeypatch: pytest.MonkeyPatch) -> None:

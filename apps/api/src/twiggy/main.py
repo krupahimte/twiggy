@@ -257,7 +257,7 @@ def create_app() -> RequestIdMiddleware:
         app.state.voice_service = VoiceService(
             VoiceRepo(factory),
             confirmations,
-            GuardrailLogRepo(factory),
+            guardrail,
             settings.voice_confirm_phrases,
             GroqWhisper(http, settings.groq_api_key, settings.voice_stt_model)
             if settings.voice_stt_fallback

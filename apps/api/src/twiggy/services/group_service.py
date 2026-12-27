@@ -145,22 +145,27 @@ class GroupService:
         self, user_id: UUID, restaurant_id: UUID, max_participants: int
     ) -> tuple[SecretStr, GroupResponse]:
         """Open a group. The raw share token is in this answer only, and is not kept anywhere."""
-        eater = await self._eater(user_id)
-        if eater is None:
-            raise ProfileRequiredError
-        restaurant = await self.catalog.restaurant(user_id, restaurant_id)
-        if not restaurant.is_open:
-            raise RestaurantClosedError({"restaurant_id": str(restaurant_id)})
+        given: dict[str, JsonValue] = {
+            "restaurant_id": str(restaurant_id),
+            "max_participants": max_participants,
+        }
         raw = _new_token()
-        group_id, _ = await self.groups.create(
-            user_id,
-            uuid4(),
-            restaurant_id,
-            hash_share_token(raw),
-            min(max_participants, self.most),
-            self.ttl,
-            eater,
-        )
+        async with self.guardrail.watch(user_id, "start_group_order", given):
+            eater = await self._eater(user_id)
+            if eater is None:
+                raise ProfileRequiredError
+            restaurant = await self.catalog.restaurant(user_id, restaurant_id)
+            if not restaurant.is_open:
+                raise RestaurantClosedError({"restaurant_id": str(restaurant_id)})
+            group_id, _ = await self.groups.create(
+                user_id,
+                uuid4(),
+                restaurant_id,
+                hash_share_token(raw),
+                min(max_participants, self.most),
+                self.ttl,
+                eater,
+            )
         return SecretStr(raw), await self.get(group_id, Caller(user_id=user_id))
 
     async def invite(self, token: str) -> GroupInviteResponse:

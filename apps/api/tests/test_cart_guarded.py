@@ -88,6 +88,10 @@ def test_every_edit_is_watched() -> None:
     assert watched_edits(GROUP_SERVICE, "groups") == source.count("groups.edit(") - 2 == 3
 
 
+def test_every_refusal_is_recorded_the_same_way() -> None:
+    assert users_of("GuardrailLogRepo") == {GUARDRAIL, "main.py"}
+
+
 def test_orders_are_written_in_one_place() -> None:
     assert makers_of("Order") == makers_of("OrderItem") == {"repositories/order_repo.py"}
     assert makers_of("OrderRows") <= {"repositories/order_repo.py", "repositories/checkout_repo.py"}

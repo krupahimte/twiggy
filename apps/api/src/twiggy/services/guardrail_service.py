@@ -43,6 +43,7 @@ from twiggy.telemetry import metrics
 from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
 from twiggy_schemas.entities import Dish
+from twiggy_schemas.enums import ViolationType
 
 # An order above this needs a second confirmation.
 BUDGET_CAP_PAISE = 200_000
@@ -227,22 +228,37 @@ class GuardrailService:
             metrics.guardrail.add(1, {"outcome": "allowed"})
         except GuardrailBlockError as block:
             metrics.guardrail.add(1, {"outcome": block.violation.value})
-            await self._record(user_id, tool, given, block)
+            await self._record_block(user_id, tool, given, block)
             raise
 
-    async def _record(
+    async def _record_block(
         self,
         user_id: UUID | None,
         tool: str,
         given: dict[str, JsonValue],
         block: GuardrailBlockError,
     ) -> None:
-        request_id = structlog.contextvars.get_contextvars().get("request_id", "")
         # The record needs to say who, and the ID does. A guest's name has no business in here.
         details = {k: v for k, v in block.details.items() if k != "participant_name"}
-        payload = clean({"input": given, "code": block.code.value, "details": details})
+        payload: dict[str, JsonValue] = {
+            "input": given,
+            "code": block.code.value,
+            "details": details,
+        }
+        await self.record(user_id, tool, block.violation, payload)
+
+    async def record(
+        self,
+        user_id: UUID | None,
+        tool: str,
+        violation: ViolationType,
+        payload: dict[str, JsonValue],
+    ) -> None:
+        """Keep a refusal. `watch` does this by itself for everything that raises a block."""
+        request_id = structlog.contextvars.get_contextvars().get("request_id", "")
+        payload = clean(payload)
         try:
-            await self.logs.add(user_id, request_id, tool, block.violation, payload)
+            await self.logs.add(user_id, request_id, tool, violation, payload)
         except DatabaseUnavailableError:
             # The caller must still hear about the block, so the log stream keeps the record.
             log.error("guardrail_log_failed", tool=tool, block=payload, exc_info=True)

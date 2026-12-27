@@ -14,10 +14,10 @@ from twiggy.domain.errors import (
 from twiggy.domain.llm import ProviderDownError, ProviderError
 from twiggy.domain.turn import VoiceTurn
 from twiggy.domain.voice import agrees, mentions
-from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
 from twiggy.repositories.voice_repo import VoiceRepo
 from twiggy.services.confirmation_service import ConfirmationService
+from twiggy.services.guardrail_service import GuardrailService
 from twiggy.services.llm.groq import GroqWhisper
 from twiggy.services.llm.provider import LONGEST_CALL
 from twiggy.telemetry import metrics
@@ -37,7 +37,7 @@ class VoiceService:
         self,
         repo: VoiceRepo,
         confirmations: ConfirmationService,
-        refusals: GuardrailLogRepo,
+        guardrail: GuardrailService,
         phrases: tuple[str, ...],
         whisper: GroqWhisper | None,
         usage: LlmUsageRepo,
@@ -45,7 +45,7 @@ class VoiceService:
     ) -> None:
         self.repo = repo
         self.confirmations = confirmations
-        self.refusals = refusals
+        self.guardrail = guardrail
         self.phrases = phrases
         # None if the fallback is turned off.
         self.whisper = whisper
@@ -74,9 +74,8 @@ class VoiceService:
         metrics.voice_confirmations.add(1, {"outcome": "false_yes" if nearly else "other"})
         if nearly:
             # Without the words: they may be somebody else's, who only happened to be in the room.
-            await self.refusals.add(
+            await self.guardrail.record(
                 user_id,
-                structlog.contextvars.get_contextvars().get("request_id", ""),
                 "voice_confirm",
                 ViolationType.VOICE_FALSE_CONFIRM,
                 {"confirmation_id": str(confirmation_id)},

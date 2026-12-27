@@ -22,5 +22,6 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 WORKDIR /app/apps/api
 EXPOSE 8000
 # Live updates keep connections open for hours, and stopping would wait for them.
+# Anyone can write a caller's address into X-Forwarded-For, so uvicorn must not believe it.
 CMD ["uvicorn", "twiggy.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", \
-     "--timeout-graceful-shutdown", "10"]
+     "--timeout-graceful-shutdown", "10", "--no-proxy-headers"]

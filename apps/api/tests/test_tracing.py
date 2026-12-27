@@ -171,7 +171,7 @@ asyncio.run(main())
 """
 
 
-def test_the_last_spans_are_sent_before_the_server_stops() -> None:
+def test_the_last_spans_and_metrics_are_sent_before_the_server_stops() -> None:
     received: list[tuple[str, str | None, bytes]] = []
     with collector(received, "Authorization") as port:
         env = os.environ | {
@@ -191,8 +191,10 @@ def test_the_last_spans_are_sent_before_the_server_stops() -> None:
             [sys.executable, "-c", WHOLE_LIFE], env=env, capture_output=True, text=True, timeout=60
         )
     assert done.returncode == 0, done.stderr
-    ((path, key, body),) = received
-    assert (path, key) == ("/otlp/v1/traces", "Basic MTIzOmtleQ==")
+    assert {key for _, key, _ in received} == {"Basic MTIzOmtleQ=="}
+    # Metrics are sent as well, in no fixed order.
+    assert {path for path, _, _ in received} == {"/otlp/v1/traces", "/otlp/v1/metrics"}
+    ((_, _, body),) = [one for one in received if one[0] == "/otlp/v1/traces"]
     (sent,) = ExportTraceServiceRequest.FromString(body).resource_spans
     assert [span.name for span in sent.scope_spans[0].spans] == ["GET"]
     assert "MTIzOmtleQ" not in done.stdout + done.stderr

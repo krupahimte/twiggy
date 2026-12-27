@@ -5,6 +5,7 @@ from mcp_types import CallToolResult, TextContent
 from pydantic import JsonValue, ValidationError
 
 from twiggy.domain.errors import TwiggyError
+from twiggy.telemetry import metrics
 from twiggy.transport.errors import MESSAGES, problems, summarize
 from twiggy_schemas.errors import ErrorCode, ToolErrorBody, ToolErrorResponse
 
@@ -32,8 +33,10 @@ def bad_arguments(exc: ValidationError) -> CallToolResult:
 
 def failure(exc: Exception) -> CallToolResult:
     if isinstance(exc, TwiggyError):
+        metrics.errors.add(1, {"code": exc.code.value})
         if exc.status >= 500:
             log.error("upstream_failed", code=exc.code, exc_info=exc)
         return refusal(exc.code, exc.message, exc.details)
+    metrics.errors.add(1, {"code": ErrorCode.INTERNAL.value})
     log.error("tool_failed", exc_info=exc)
     return refusal(ErrorCode.INTERNAL, MESSAGES[ErrorCode.INTERNAL])

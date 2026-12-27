@@ -20,6 +20,7 @@ from twiggy.domain.errors import (
     TwiggyError,
     WeakPasswordError,
 )
+from twiggy.telemetry import metrics
 from twiggy.transport.cookies import end_session
 from twiggy_schemas.errors import ErrorBody, ErrorCode, ErrorResponse
 
@@ -98,6 +99,7 @@ async def _twiggy(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, TwiggyError)
     if isinstance(exc, SessionExpiredError):
         end_session(request)
+    metrics.errors.add(1, {"code": exc.code.value})
     if exc.status >= 500:
         log.error("upstream_failed", code=exc.code, exc_info=exc)
     response = _envelope(exc.code, exc.message, exc.status, exc.details)

@@ -61,6 +61,10 @@ class CircuitBreaker:
         self.resting_until = now + REST
         return True
 
+    def resting(self) -> bool:
+        """Whether it failed repeatedly a moment ago."""
+        return self.resting_until is not None and self.clock() < self.resting_until
+
     def succeeded(self) -> None:
         self.failures = 0
         self.resting_until = None

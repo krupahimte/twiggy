@@ -20,6 +20,7 @@ from twiggy.repositories.voice_repo import VoiceRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.llm.groq import GroqWhisper
 from twiggy.services.llm.provider import LONGEST_CALL
+from twiggy.telemetry import metrics
 from twiggy_schemas.enums import ViolationType, VoiceEndReason
 from twiggy_schemas.voice import (
     VoiceConfirmResponse,
@@ -53,6 +54,7 @@ class VoiceService:
 
     async def start(self, user_id: UUID, wanted: VoiceSessionCreateRequest) -> VoiceSessionResponse:
         voice_id, started = await self.repo.start(user_id, wanted.stt_provider, wanted.tts_provider)
+        metrics.voice_sessions.add(1, {"stt_provider": wanted.stt_provider.value})
         return VoiceSessionResponse(id=voice_id, started_at=started)
 
     async def end(self, user_id: UUID, voice_id: UUID, reason: VoiceEndReason) -> None:
@@ -66,8 +68,11 @@ class VoiceService:
         if await self.confirmations.ticket(user_id, confirmation_id) is None:
             raise ConfirmationExpiredError
         if agrees(transcript, self.phrases):
+            metrics.voice_confirmations.add(1, {"outcome": "accepted"})
             return VoiceConfirmResponse(accepted=True)
-        if mentions(transcript, self.phrases):
+        nearly = mentions(transcript, self.phrases)
+        metrics.voice_confirmations.add(1, {"outcome": "false_yes" if nearly else "other"})
+        if nearly:
             # Without the words: they may be somebody else's, who only happened to be in the room.
             await self.refusals.add(
                 user_id,

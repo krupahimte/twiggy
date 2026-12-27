@@ -8,6 +8,7 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from twiggy.services.rate_limit_service import (
     PREVIEW_PER_USER,
     RateLimitService,
 )
+from twiggy.telemetry import metrics
 from twiggy.transport.mcp.errors import bad_arguments, failure
 from twiggy.transport.rest._pagination import decode, encode
 from twiggy_schemas.cart import CartItemAddRequest, CartResponse
@@ -97,6 +99,15 @@ class Tool:
         )
 
     async def call(self, shop: Shop, user_id: UUID, given: dict[str, Any]) -> CallToolResult:
+        start = perf_counter()
+        result = await self._call(shop, user_id, given)
+        outcome = "ok"
+        if result.is_error and result.structured_content:
+            outcome = result.structured_content["error"]["code"]
+        metrics.tools.record(perf_counter() - start, {"tool": self.name, "outcome": outcome})
+        return result
+
+    async def _call(self, shop: Shop, user_id: UUID, given: dict[str, Any]) -> CallToolResult:
         try:
             arguments = self.takes.model_validate(given)
         except ValidationError as exc:

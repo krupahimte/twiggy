@@ -39,6 +39,7 @@ from twiggy.domain.errors import (
 from twiggy.domain.group import ApprovedGroupItem, Participant
 from twiggy.domain.order import ApprovedOrder, Meal, Preview, Reviewed
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
+from twiggy.telemetry import metrics
 from twiggy.telemetry.logging import clean
 from twiggy_schemas.common import Allergen, Diet
 from twiggy_schemas.entities import Dish
@@ -223,7 +224,9 @@ class GuardrailService:
         """
         try:
             yield Guard()
+            metrics.guardrail.add(1, {"outcome": "allowed"})
         except GuardrailBlockError as block:
+            metrics.guardrail.add(1, {"outcome": block.violation.value})
             await self._record(user_id, tool, given, block)
             raise
 

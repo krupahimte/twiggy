@@ -19,6 +19,7 @@ from twiggy.repositories.dish_repo import DishRepo
 from twiggy.repositories.group_channel_repo import GroupChannelRepo
 from twiggy.repositories.group_repo import GroupRepo
 from twiggy.repositories.guardrail_log_repo import GuardrailLogRepo
+from twiggy.repositories.health_repo import HealthRepo
 from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
 from twiggy.repositories.memory_repo import MemoryRepo
@@ -41,6 +42,7 @@ from twiggy.services.critic_service import CriticService
 from twiggy.services.eval_service import EvalService
 from twiggy.services.group_service import GroupService
 from twiggy.services.guardrail_service import GuardrailService
+from twiggy.services.health_service import HealthService
 from twiggy.services.llm.embeddings import GeminiEmbedder
 from twiggy.services.llm.gemini import Gemini
 from twiggy.services.llm.groq import Groq, GroqWhisper
@@ -53,6 +55,7 @@ from twiggy.services.rate_limit_service import AUTH_PER_IP, RateLimitService
 from twiggy.services.token_service import TokenService
 from twiggy.services.voice_service import VoiceService
 from twiggy.telemetry.logging import configure_logging
+from twiggy.telemetry.metrics import flush_metrics, install_metrics, start_from_zero
 from twiggy.telemetry.tracing import build_tracer_provider
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
@@ -71,6 +74,7 @@ from twiggy.transport.rest import (
     me,
     orders,
     restaurants,
+    system,
     tokens,
     voice,
 )
@@ -83,7 +87,7 @@ from twiggy.workers.group_sweeper import GroupSweeper
 from twiggy.workers.memory_writer import MemoryWriter
 from twiggy.workers.order_simulator import OrderSimulator
 
-# How long stopping may wait for the trace collector.
+# How long stopping may wait for the collector, for traces and metrics.
 FLUSH_MS = 5_000
 
 
@@ -100,6 +104,10 @@ def create_app() -> RequestIdMiddleware:
         settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
     )
     trace.set_tracer_provider(tracing)
+    metrics = install_metrics(
+        settings.twiggy_env, settings.otel_exporter_otlp_endpoint, settings.otlp_headers()
+    )
+    start_from_zero(settings.llm_primary, settings.llm_fallback)
     # None of them connects until it is first used.
     engine = create_engine()
     redis = create_redis(settings.redis_url.get_secret_value())
@@ -108,17 +116,23 @@ def create_app() -> RequestIdMiddleware:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         workers = [asyncio.create_task(one.run()) for one in background]
+        # Nobody waits for it. The zeros have to arrive before the first real numbers.
+        zeros = asyncio.create_task(asyncio.to_thread(flush_metrics, FLUSH_MS))
         async with mcp.sessions.run():
             yield
         for worker in workers:
             worker.cancel()
             with suppress(asyncio.CancelledError):
                 await worker
+        await zeros
         await http.aclose()
         await redis.aclose()
         await engine.dispose()
         # The last spans still wait to be sent, and a host that sleeps when idle stops this often.
-        await asyncio.to_thread(tracing.force_flush, FLUSH_MS)
+        await asyncio.gather(
+            asyncio.to_thread(tracing.force_flush, FLUSH_MS),
+            asyncio.to_thread(flush_metrics, FLUSH_MS),
+        )
 
     app = FastAPI(
         title="Twiggy",
@@ -165,6 +179,8 @@ def create_app() -> RequestIdMiddleware:
         LlmUsageRepo(redis),
     )
     app.state.llm_service = llm
+    app.state.health_service = HealthService(HealthRepo(factory, redis), llm)
+    app.state.metrics = metrics
     memory = MemoryService(
         MemoryRepo(factory),
         GeminiEmbedder(http, settings.gemini_api_key, settings.llm_embedding),
@@ -206,7 +222,13 @@ def create_app() -> RequestIdMiddleware:
     api.include_router(orders.router)
     eval_guard = EvalGuard(settings.eval_service_secret)
     api.include_router(eval_tokens.router, dependencies=[Depends(eval_guard)])
+    api.include_router(system.status_router)
     app.include_router(api)
+    app.include_router(system.router)
+    # No visitor's business, and the web app does not forward this address.
+    app.include_router(
+        system.metrics_router, dependencies=[Depends(WebAppOnly(settings.proxy_secret))]
+    )
     app.include_router(order_stream.router)
     app.include_router(agent.router, dependencies=[Depends(WebAppOnly(settings.proxy_secret))])
     # Several origins may be allowed. The first is where the web app lives.

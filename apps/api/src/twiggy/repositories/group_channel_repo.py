@@ -3,12 +3,14 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from time import time
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
 from twiggy.db.redis import redis_errors
+from twiggy.telemetry import metrics
 
 
 class GroupNews(BaseModel):
@@ -16,6 +18,8 @@ class GroupNews(BaseModel):
 
     event: str
     data: str
+    # Seconds since 1970. Only for measuring, and not passed on.
+    sent_at: float = Field(default_factory=time)
 
 
 def _channel(group_id: UUID) -> str:
@@ -44,6 +48,11 @@ class GroupChannelRepo:
             async def news(timeout: timedelta) -> GroupNews | None:
                 with redis_errors():
                     message = await pubsub.get_message(timeout=timeout.total_seconds())
-                return GroupNews.model_validate_json(message["data"]) if message else None
+                if message is None:
+                    return None
+                found = GroupNews.model_validate_json(message["data"])
+                # Another server's clock may be ahead of ours.
+                metrics.group_sync.record(max(0.0, time() - found.sent_at))
+                return found
 
             yield news

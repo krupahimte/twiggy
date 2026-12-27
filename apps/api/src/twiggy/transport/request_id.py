@@ -9,10 +9,13 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from twiggy.db.models import uuid7
+from twiggy.telemetry import metrics
 
 HEADER = "X-Request-ID"
 # Client IDs end up in logs, so anything unusual is replaced.
 SAFE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+# A caller may send any word as the method, and metrics must not store them all.
+METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -66,10 +69,20 @@ class RequestIdMiddleware:
                 span.set_attribute("http.response.status_code", status)
                 if status >= 500:
                     span.set_status(trace.StatusCode.ERROR)
+                seconds = time.perf_counter() - start
+                if not scope["path"].startswith("/events/"):
+                    metrics.requests.record(
+                        seconds,
+                        {
+                            "method": method if method in METHODS else "other",
+                            "route": route or "",
+                            "status": status,
+                        },
+                    )
                 log.info(
                     "request",
                     method=method,
                     route=route,
                     status=status,
-                    duration_ms=round((time.perf_counter() - start) * 1000, 1),
+                    duration_ms=round(seconds * 1000, 1),
                 )

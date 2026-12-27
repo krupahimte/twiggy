@@ -23,6 +23,7 @@ from twiggy.domain.llm import (
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo, until_tomorrow
 from twiggy.services.llm.limits import CircuitBreaker, RateWindow
 from twiggy.services.llm.provider import LONGEST_CALL, Provider
+from twiggy.telemetry import metrics
 
 BUSY_RETRY_SECONDS = 60
 
@@ -109,10 +110,14 @@ class LlmService:
         end = monotonic() + within
         last: ProviderError | None = None
         for i, name in enumerate(route):
+            about = {"model": name, "role": "fallback" if i else "first"}
             try:
-                return await self._ask(name, prompt, (end - monotonic()) / (len(route) - i))
+                answer = await self._ask(name, prompt, (end - monotonic()) / (len(route) - i))
+                metrics.llm_calls.add(1, about | {"outcome": "ok"})
+                return answer
             except ProviderError as exc:
                 last = exc
+                metrics.llm_calls.add(1, about | {"outcome": exc.reason})
                 log.warning("llm_failed", model=name, reason=exc.reason, detail=str(exc))
         match last:
             case DailyCapError():
@@ -120,6 +125,11 @@ class LlmService:
             case ProviderBusyError():
                 raise LlmExhaustedError(BUSY_RETRY_SECONDS) from last
         raise LlmUnavailableError from last
+
+    def available(self) -> tuple[bool, bool]:
+        """Whether the primary and the fallback model answered lately. Asks neither of them."""
+        primary, fallback = self.models.primary, self.models.fallback
+        return not self.breakers[primary].resting(), not self.breakers[fallback].resting()
 
     def _line(self, model: str) -> Line:
         return self.gemini if model.startswith("gemini-") else self.groq
@@ -187,4 +197,6 @@ class LlmService:
                     "llm.output_tokens": answer.output_tokens,
                 }
             )
+            metrics.llm_tokens.add(answer.input_tokens, {"model": model, "direction": "input"})
+            metrics.llm_tokens.add(answer.output_tokens, {"model": model, "direction": "output"})
             return answer

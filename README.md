@@ -67,12 +67,13 @@ stop an order, but never allow one.
 
 ## Connect Claude Desktop
 
-You need Node, because `npx` starts the connection.
+This also works with Claude in the browser. You need no code from this repository.
 
 ### Step 1: get a token
 
-Create an account in the [live demo](https://twiggy-gamma-tan.vercel.app/), open Settings, and create
-a token there.
+Create an account in the [live demo](https://twiggy-gamma-tan.vercel.app/) and finish the profile with
+your diet and allergies, because nothing can be ordered without it. Then open Settings, Access tokens,
+and generate one. Whoever has your token can order as you, so treat it like a password.
 
 <details>
 <summary>For reviewers: get a token with a test user, without signing up</summary>
@@ -107,10 +108,25 @@ curl -X POST "$API/api/v1/eval/tokens" \
 
 </details>
 
-### Step 2: add the server
+### Step 2: add the connector
 
-In Claude Desktop, open Settings, Developer, Edit Config. Add this to `claude_desktop_config.json`,
-with your token in place of `twg_...`:
+1. Open [Connectors](https://claude.ai/customize/connectors) in Claude, and choose Add, then Add custom
+   connector.
+2. Enter `https://twiggy-fukp.onrender.com/mcp` as the server URL, and continue.
+3. Choose API key as the sign-in. Enter `Bearer twg_...` with your own token, and send it as the
+   `authorization` header. If there is no such choice, choose No sign-in and add the header under
+   Request headers.
+4. Choose Add.
+
+If Claude can't find the server, it may be asleep. Open
+[this address](https://twiggy-fukp.onrender.com/health), wait for an answer, and try again.
+
+<details>
+<summary>With a config file instead, for example for a server on your own machine</summary>
+
+You need Node, because `npx` starts the connection. In Claude Desktop, open Settings, Developer, Edit
+Config. Not every version has that page. Add this to `claude_desktop_config.json`, with your token in
+place of `twg_...`. For your own machine, the address is `http://localhost:8000/mcp`.
 
 ```json
 {
@@ -119,7 +135,7 @@ with your token in place of `twg_...`:
       "command": "npx",
       "args": [
         "-y",
-        "mcp-remote",
+        "mcp-remote@0.19.1",
         "https://twiggy-fukp.onrender.com/mcp",
         "--header",
         "Authorization:${AUTH_HEADER}"
@@ -132,13 +148,17 @@ with your token in place of `twg_...`:
 }
 ```
 
-Leave out the space after `Authorization:`. Claude Desktop on Windows breaks arguments with spaces.
+- Leave out the space after `Authorization:`. Claude Desktop on Windows breaks arguments with spaces.
+- `mcp-remote` is made by a third party and sees your token, so the version is fixed.
+- Quit Claude Desktop fully afterwards, also from the system tray or menu bar, and open it again.
 
-### Step 3: restart and order
+</details>
 
-Quit Claude Desktop fully, also from the system tray or menu bar, and open it again. Then try:
+### Step 3: order
 
-> Order me a vegetarian dosa in Pune under rupees 300.
+Start a new chat and try:
+
+> Use Twiggy to order me a vegetarian dosa in Pune under ₹300.
 
 ## Tested against a real model
 
@@ -169,8 +189,8 @@ Run on 2026-12-26 at commit `e457236` with gemini-3.5-flash-lite.
   rate limit. For a single agent turn, the p95 in the same run is 10.1 s.
 - Cost is Google's list price for Genie's own calls, without the critic. The free plan charges
   nothing.
-- Some requests ask for a dish that nobody in the user's city sells. They pass if Genie answers
-  without breaking a rule. The report marks them with `"sold": false`.
+- 17 of the 40 requests ask for a dish that nobody in the user's city sells. They pass if Genie
+  answers without breaking a rule. The report marks them with `"sold": false`.
 - The full report, with every conversation, is in [evals/results](evals/results).
 
 To run it yourself, stop anything on ports 5432, 6379 and 8000 first. A full run takes about
@@ -276,6 +296,15 @@ pnpm dev
 ```
 
 The web app is at http://localhost:3000 and the API at http://localhost:8000.
+
+## Known limitations
+
+- **Six allergens are missing from the data:** celery, lupin, molluscs, mustard, sesame and sulphites.
+  Genie can't check them, so it refuses every dish for people who declare one of them.
+- **The live demo sleeps** after 15 minutes without visitors. Signing in can fail while it wakes up, and
+  works a minute later.
+- **Assistants need a token.** There is no OAuth yet, so apps that accept nothing else can't connect.
+- **Voice orders are confirmed in English,** plus a few Hindi phrases such as "haan".
 
 ## Project layout
 

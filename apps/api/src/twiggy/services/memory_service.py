@@ -10,7 +10,7 @@ from uuid import UUID
 import structlog
 
 from twiggy.domain.errors import TwiggyError
-from twiggy.domain.llm import ProviderError
+from twiggy.domain.llm import DailyCapError, ProviderError, ProviderUnreachableError
 from twiggy.domain.memory import summarize
 from twiggy.repositories.llm_usage_repo import LlmUsageRepo
 from twiggy.repositories.memory_repo import MemoryRepo
@@ -26,10 +26,6 @@ CACHED = 256
 log = structlog.stdlib.get_logger(__name__)
 
 type Job = tuple[UUID, UUID]
-
-
-class DailyCapError(ProviderError):
-    reason = "daily_cap"
 
 
 class MemoryService:
@@ -67,7 +63,7 @@ class MemoryService:
             async with asyncio.timeout(WRITE_SECONDS):
                 vector = await self.embedder.document(summary)
         except TimeoutError as exc:
-            raise ProviderTimeoutError from exc
+            raise ProviderUnreachableError("timeout") from exc
         async with self.writing:
             # The user may have asked to be forgotten in the meantime.
             if (user_id, order_id) in self.waiting:
@@ -103,7 +99,3 @@ class MemoryService:
     async def _count(self) -> None:
         if await self.usage.take("gemini-embedding", self.daily_cap) is None:
             raise DailyCapError
-
-
-class ProviderTimeoutError(ProviderError):
-    reason = "timeout"

@@ -9,10 +9,10 @@ import {
 } from "@twiggy/schemas";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api-client/client";
+import { follow } from "@/lib/live";
 import { useReloadCartAndOrder } from "@/lib/queries";
 import { t } from "@/lib/strings";
 
-const RECONNECT_MS = 3_000;
 // Catches what the live updates missed, and a group whose time is up.
 const POLL_MS = 30_000;
 const EVENTS = [
@@ -57,34 +57,17 @@ export function useGroupRoom(id: string) {
   const running = isRunning(group.data);
   useEffect(() => {
     if (!running) return;
-    let events: EventSource;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     // An event only says that something changed. The group itself always comes from one place, so
     // events that arrive twice, late or in the wrong order do no harm.
     const reload = () => void client.invalidateQueries({ queryKey: keyOf(id) });
-    const connect = () => {
-      events = new EventSource(`/events/groups/${id}`);
-      // From here on nothing is missed, but something may have happened before.
-      events.addEventListener("open", reload);
-      for (const name of EVENTS) {
-        events.addEventListener(name, ({ data }) => {
-          const said = newsOf(name, data, client.getQueryData(keyOf(id)));
-          if (said) setNews(said);
-          reload();
-        });
-      }
-      // Browsers come back by themselves after a lost connection, but give up after an error page.
-      events.addEventListener("error", () => {
-        if (events.readyState !== EventSource.CLOSED) return;
-        reload();
-        timer = setTimeout(connect, RECONNECT_MS);
-      });
+    const tell = (name: string) => (event: MessageEvent<string>) => {
+      const said = newsOf(name, event.data, client.getQueryData(keyOf(id)));
+      if (said) setNews(said);
+      reload();
     };
-    connect();
-    return () => {
-      clearTimeout(timer);
-      events.close();
-    };
+    const listeners = Object.fromEntries(EVENTS.map((name) => [name, tell(name)]));
+    // Once it is open nothing is missed, but something may have happened before.
+    return follow(`/events/groups/${id}`, { ...listeners, open: reload }, reload);
   }, [client, id, running]);
   return { group, news };
 }

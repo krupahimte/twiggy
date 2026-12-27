@@ -20,7 +20,7 @@ from twiggy.domain.cart import (
 )
 from twiggy.domain.order import GroupPart
 from twiggy.repositories.cart_item_repo import CartItemRepo
-from twiggy_schemas import entities
+from twiggy.repositories.dish_repo import read_offers
 from twiggy_schemas.enums import CartStatus
 
 
@@ -83,27 +83,11 @@ class CartEdit:
         return Eater.model_validate(row)
 
     async def offer(self, dish_id: UUID) -> Offer | None:
-        """Read the dish from its table, because a cached menu can be a minute old."""
-        stmt = (
-            select(models.Dish, models.Restaurant.is_open)
-            .join(models.Restaurant, models.Restaurant.id == models.Dish.restaurant_id)
-            .where(models.Dish.id == dish_id)
-        )
-        row = (await self.session.execute(stmt)).one_or_none()
-        return None if row is None else Offer(entities.Dish.model_validate(row[0]), row[1])
-
-    async def offers(self) -> list[Offer]:
-        """Read every dish in the cart as it is right now."""
-        stmt = (
-            select(models.Dish, models.Restaurant.is_open)
-            .join(models.Restaurant, models.Restaurant.id == models.Dish.restaurant_id)
-            .where(models.Dish.id.in_([line.dish_id for line in self.before.lines]))
-        )
-        rows = await self.session.execute(stmt)
-        return [Offer(entities.Dish.model_validate(dish), is_open) for dish, is_open in rows]
+        return (await read_offers(self.session, [dish_id])).get(dish_id)
 
     async def servings(self) -> list[Serving]:
-        return [Serving(await self.eater(), tuple(await self.offers()))]
+        offers = await read_offers(self.session, [line.dish_id for line in self.before.lines])
+        return [Serving(await self.eater(), tuple(offers.values()))]
 
     async def close(self) -> None:
         """Keep the ordered cart as it is. The user's next dish starts a new one."""

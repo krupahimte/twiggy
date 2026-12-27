@@ -108,10 +108,10 @@ def _changed(state: GroupState, participant_id: UUID, dish_id: UUID) -> GroupIte
     return GroupItemChangeResponse(item=_item(line), totals=_totals(state))
 
 
-def _open(edit: GroupEdit) -> None:
-    if edit.before.status is GroupStatus.EXPIRED:
+def _open(state: GroupState) -> None:
+    if state.status is GroupStatus.EXPIRED:
         raise GroupExpiredError
-    if edit.before.status is not GroupStatus.OPEN:
+    if state.status is not GroupStatus.OPEN:
         raise GroupClosedError
 
 
@@ -174,10 +174,7 @@ class GroupService:
         """What a link shows to someone who has not joined: no names and no dishes."""
         group_id, host_id = await self._find(token)
         state, _ = await self.groups.get(group_id, Caller(user_id=host_id))
-        if state.status is GroupStatus.EXPIRED:
-            raise GroupExpiredError
-        if state.status is not GroupStatus.OPEN:
-            raise GroupClosedError
+        _open(state)
         return GroupInviteResponse(
             group_id=group_id,
             restaurant_summary=await self.catalog.restaurant(host_id, state.restaurant.id),
@@ -203,7 +200,7 @@ class GroupService:
             eater = Eater(diet=known.diet, allergens=known.allergens | eater.allergens)
         new_id = uuid4()
         async with self.groups.join(group_id, host_id, new_id) as edit:
-            _open(edit)
+            _open(edit.before)
             if user_id and (me := edit.before.find(Caller(user_id=user_id))):
                 return me, edit.before.expires_at
             if len(edit.before.participants) >= edit.before.max_participants:
@@ -251,7 +248,7 @@ class GroupService:
             self.guardrail.watch(caller.user_id, "add_group_item", given) as guard,
             self.groups.edit(group_id, caller) as edit,
         ):
-            _open(edit)
+            _open(edit.before)
             if is_shared:
                 # Everyone pays for it, so not everyone may decide it.
                 _host_only(edit)
@@ -285,7 +282,7 @@ class GroupService:
             self.guardrail.watch(caller.user_id, "update_group_item", given) as guard,
             self.groups.edit(group_id, caller) as edit,
         ):
-            _open(edit)
+            _open(edit.before)
             line = self._line(edit, item_id)
             if is_shared is not None:
                 _host_only(edit)
@@ -311,7 +308,7 @@ class GroupService:
             # A dish can sell out after the host closed the group. Without this, nobody could take
             # it out any more, and the others would never get their food.
             if not (edit.me.is_host and edit.before.status is GroupStatus.CLOSED):
-                _open(edit)
+                _open(edit.before)
             self._line(edit, item_id)
             totals = _totals(await edit.remove(guard.removal([item_id])))
         await self._tell(group_id, "item_removed", ItemRemovedEvent(item_id=item_id, totals=totals))
@@ -323,7 +320,7 @@ class GroupService:
             _host_only(edit)
             closing = edit.before.status is not GroupStatus.CLOSED
             if closing:
-                _open(edit)
+                _open(edit.before)
                 state = await edit.finish(GroupStatus.CLOSED)
         if closing:
             await self._tell(group_id, "cart_closed", CartClosedEvent(at=state.updated_at))

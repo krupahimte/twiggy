@@ -14,6 +14,7 @@ from opentelemetry import trace
 from twiggy.domain.errors import LlmExhaustedError, LlmUnavailableError
 from twiggy.domain.llm import (
     Completion,
+    DailyCapError,
     Prompt,
     ProviderBusyError,
     ProviderDownError,
@@ -28,10 +29,6 @@ from twiggy.telemetry import metrics
 BUSY_RETRY_SECONDS = 60
 
 log = structlog.stdlib.get_logger(__name__)
-
-
-class DailyCapError(ProviderError):
-    reason = "daily_cap"
 
 
 class QueueFullError(ProviderError):

@@ -164,6 +164,7 @@ def create_app() -> RequestIdMiddleware:
     checkouts = CheckoutRepo(factory, settings.twiggy_field_key)
     confirmations = ConfirmationService(checkouts, ConfirmationTicketRepo(redis), guardrail)
     app.state.confirmation_service = confirmations
+    usage = LlmUsageRepo(redis)
     llm = LlmService(
         Line.of(
             Gemini(http, settings.gemini_api_key),
@@ -178,7 +179,7 @@ def create_app() -> RequestIdMiddleware:
             settings.llm_daily_warn_ratio,
         ),
         Models(settings.llm_primary, settings.llm_fallback, settings.llm_eval_pinned),
-        LlmUsageRepo(redis),
+        usage,
     )
     app.state.llm_service = llm
     app.state.health_service = HealthService(HealthRepo(factory, redis), llm)
@@ -186,7 +187,7 @@ def create_app() -> RequestIdMiddleware:
     memory = MemoryService(
         MemoryRepo(factory),
         GeminiEmbedder(http, settings.gemini_api_key, settings.llm_embedding),
-        LlmUsageRepo(redis),
+        usage,
         settings.llm_daily_cap_embedding,
     )
     app.state.memory_service = memory
@@ -262,7 +263,7 @@ def create_app() -> RequestIdMiddleware:
             GroqWhisper(http, settings.groq_api_key, settings.voice_stt_model)
             if settings.voice_stt_fallback
             else None,
-            LlmUsageRepo(redis),
+            usage,
             settings.voice_daily_cap_stt,
         )
         app.include_router(voice.router, prefix="/api/v1", dependencies=[Depends(guard)])

@@ -14,9 +14,9 @@ from twiggy.domain.cart import ApprovedRemoval, Eater, Offer, Serving
 from twiggy.domain.errors import GroupNotFoundError
 from twiggy.domain.group import ApprovedGroupItem, Caller, GroupState, Participant, Totals
 from twiggy.domain.order import GroupPart
+from twiggy.repositories.dish_repo import read_offers
 from twiggy.repositories.group_item_repo import GroupItemRepo
 from twiggy.repositories.participant_repo import ParticipantRepo
-from twiggy_schemas import entities
 from twiggy_schemas.catalog import RestaurantRef
 from twiggy_schemas.enums import GroupStatus
 
@@ -78,11 +78,11 @@ class GroupEdit:
         self.items = GroupItemRepo(session)
 
     async def offer(self, dish_id: UUID) -> Offer | None:
-        return (await self._offers([dish_id])).get(dish_id)
+        return (await read_offers(self.session, [dish_id])).get(dish_id)
 
     async def servings(self) -> list[Serving]:
         """Everyone with their own dishes and the shared ones, which all are going to eat."""
-        offers = await self._offers([line.dish_id for line in self.before.lines])
+        offers = await read_offers(self.session, [line.dish_id for line in self.before.lines])
         return [
             Serving(
                 one.eater,
@@ -95,18 +95,6 @@ class GroupEdit:
             )
             for one in self.before.participants
         ]
-
-    async def _offers(self, dish_ids: list[UUID]) -> dict[UUID, Offer]:
-        """Read dishes from their table, because a cached menu can be a minute old."""
-        stmt = (
-            select(models.Dish, models.Restaurant.is_open)
-            .join(models.Restaurant, models.Restaurant.id == models.Dish.restaurant_id)
-            .where(models.Dish.id.in_(dish_ids))
-        )
-        rows = await self.session.execute(stmt)
-        return {
-            dish.id: Offer(entities.Dish.model_validate(dish), is_open) for dish, is_open in rows
-        }
 
     async def add(self, approved: ApprovedGroupItem) -> GroupState:
         await self.items.add(self.before.id, approved)

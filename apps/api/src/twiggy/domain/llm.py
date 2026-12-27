@@ -93,6 +93,12 @@ class ProviderDownError(ProviderError):
     reason = "server_error"
 
 
+class DailyCapError(ProviderError):
+    """We have asked this provider as often as we allow ourselves in a day."""
+
+    reason = "daily_cap"
+
+
 class ProviderUnreachableError(ProviderError):
     """No answer, or none in time."""
 

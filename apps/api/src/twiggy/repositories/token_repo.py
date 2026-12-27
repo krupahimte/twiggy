@@ -72,7 +72,7 @@ class TokenRepo:
                 models.Token.user_id == user_id,
                 models.Token.revoked_at.is_(None),
             )
-            .values(revoked_at=text("now()"))
+            .values(revoked_at=func.now())
             .returning(models.Token.id)
         )
         async with transaction(self.factory) as session:

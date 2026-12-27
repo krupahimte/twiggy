@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect } from "react";
 import { api } from "@/lib/api-client/client";
 import { ApiError } from "@/lib/api-client/errors";
+import { follow } from "@/lib/live";
 
 const ME = ["me"];
 const CART = ["cart"];
@@ -24,28 +25,23 @@ const isUnreachable = (error: unknown) => error instanceof ApiError && error.unr
 export const isSignedOut = (error: unknown) => error instanceof ApiError && error.signedOut;
 
 /** Asking who is signed in fails too then, and that makes the app shell say the session ended. */
+function recheckSession(client: QueryClient, error: unknown) {
+  if (isSignedOut(error)) void client.invalidateQueries({ queryKey: ME });
+}
+
 export function useRecheckSession() {
   const client = useQueryClient();
-  return useCallback(
-    (error: unknown) => {
-      if (isSignedOut(error)) void client.invalidateQueries({ queryKey: ME });
-    },
-    [client],
-  );
+  return useCallback((error: unknown) => recheckSession(client, error), [client]);
 }
 
 export function createQueryClient(): QueryClient {
-  // Asking who is signed in fails too, and that makes the app shell say the session ended.
-  const recheck = (error: unknown) => {
-    if (isSignedOut(error)) void client.invalidateQueries({ queryKey: ME });
-  };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({
       onError: (error, query) => {
-        if (query.queryKey[0] !== ME[0]) recheck(error);
+        if (query.queryKey[0] !== ME[0]) recheckSession(client, error);
       },
     }),
-    mutationCache: new MutationCache({ onError: recheck }),
+    mutationCache: new MutationCache({ onError: (error) => recheckSession(client, error) }),
     defaultOptions: {
       queries: {
         staleTime: 10_000,
@@ -114,8 +110,6 @@ export function useReloadCartAndOrder() {
 export const usePlaceOrder = () =>
   useMutation({ mutationFn: api.placeOrder, onSettled: useReloadCartAndOrder() });
 
-const RECONNECT_MS = 3_000;
-
 /** The order that is on its way, with its status as it changes. */
 export function useActiveOrder() {
   const client = useQueryClient();
@@ -128,8 +122,6 @@ export function useActiveOrder() {
   const id = order.data?.id;
   useEffect(() => {
     if (!id) return;
-    let events: EventSource;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     // A new connection tells everything from the start, and the status must not jump back.
     let latest = "";
     const show = (status: OrderSummary["status"]) =>
@@ -137,34 +129,22 @@ export function useActiveOrder() {
         ACTIVE_ORDER,
         (now) => now && (now.id === id ? { ...now, status } : now),
       );
-    const connect = () => {
-      events = new EventSource(`/events/orders/${id}`);
-      events.addEventListener("status_changed", ({ data }) => {
+    // The server has nothing more to say after this.
+    const end = (status: OrderSummary["status"]) => {
+      show(status);
+      stop();
+    };
+    const stop = follow(`/events/orders/${id}`, {
+      status_changed: ({ data }) => {
         const event = StatusChangedEventSchema.safeParse(JSON.parse(data));
         if (!event.success || event.data.at <= latest) return;
         latest = event.data.at;
         show(event.data.status);
-      });
-      // The server has nothing more to say after these two.
-      for (const [name, status] of [
-        ["delivered", "DELIVERED"],
-        ["cancelled", "CANCELLED"],
-      ] as const) {
-        events.addEventListener(name, () => {
-          show(status);
-          events.close();
-        });
-      }
-      // Browsers come back by themselves after a lost connection, but give up after an error page.
-      events.addEventListener("error", () => {
-        if (events.readyState === EventSource.CLOSED) timer = setTimeout(connect, RECONNECT_MS);
-      });
-    };
-    connect();
-    return () => {
-      clearTimeout(timer);
-      events.close();
-    };
+      },
+      delivered: () => end("DELIVERED"),
+      cancelled: () => end("CANCELLED"),
+    });
+    return stop;
   }, [client, id]);
   return order;
 }

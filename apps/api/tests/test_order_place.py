@@ -26,6 +26,7 @@ from twiggy.domain.errors import (
 )
 from twiggy.domain.order import LockedConfirmation, Ticket
 from twiggy.repositories.confirmation_ticket_repo import ConfirmationTicketRepo
+from twiggy.repositories.idempotency_repo import IdempotencyRepo
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy_schemas import entities
 from twiggy_schemas.enums import ConfirmationScope
@@ -314,6 +315,25 @@ def test_redis_failing_after_the_order_does_not_hide_it(monkeypatch: pytest.Monk
         assert first[0] == 201
         assert await place(me, confirmation, key) == first
         assert await refused(me, confirmation) == (422, "CONFIRMATION_CONSUMED")
+        assert await orders_of(user_id) == 1
+
+    with_app(monkeypatch, work)
+
+
+def test_redis_failing_after_a_refusal_does_not_hide_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = menu(idli={"price_paise": 200_001})
+
+    async def broken(self: object, user_id: UUID, key: str) -> None:
+        raise RedisUnavailableError
+
+    async def work(app: ASGIApp) -> None:
+        me, user_id = await customer(app)
+        await fill(me, ids["idli"])
+        confirmation, key = await previewed(me), uuid4().hex
+        monkeypatch.setattr(IdempotencyRepo, "release", broken)
+        status, answer = await place(me, confirmation, key)
+        assert (status, answer["error"]["code"]) == (422, "ORDER_BUDGET_NOT_CONFIRMED")
+        assert (await place(me, confirmation, key, budget_confirmed=True))[0] == 201
         assert await orders_of(user_id) == 1
 
     with_app(monkeypatch, work)

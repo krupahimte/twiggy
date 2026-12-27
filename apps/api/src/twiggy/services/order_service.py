@@ -203,7 +203,11 @@ class OrderService:
             raise
         except TwiggyError:
             # Nothing was ordered, so the key is free for another try.
-            await self.keys.release(user_id, key)
+            try:
+                await self.keys.release(user_id, key)
+            except RedisUnavailableError:
+                # Why it was refused matters more. The same preview can still use this key.
+                log.warning("order_key_not_released", exc_info=True)
             raise
         await self._best_effort(order.id, self.confirmations.close(confirmation_id))
         await self._best_effort(order.id, self.schedule.add(user_id, order.id, self.step))

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { addDish, expect, readyUser, signUp, test } from "./fixtures";
+import { fakeVoice, openVoice, overlay, speak } from "./voice-fakes";
 
 async function check(page: Page, where: string) {
   const { violations } = await new AxeBuilder({ page })
@@ -8,6 +9,13 @@ async function check(page: Page, where: string) {
     .analyze();
   const found = violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.target).join(" ")}`);
   expect(found, where).toEqual([]);
+}
+
+/** For looking at them: SHOTS=<folder> keeps pictures. */
+async function shot(page: Page, name: string) {
+  const { SHOTS } = process.env;
+  const width = page.viewportSize()?.width;
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}.png` });
 }
 
 // A scan of one page takes seconds on a slow machine.
@@ -79,6 +87,23 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto("/settings/profile");
       await expect(page.getByRole("heading", { name: "Diet" })).toBeVisible();
       await check(page, "/settings/profile");
+    });
+
+    test("voice mode and its settings pass axe", async ({ page }) => {
+      await fakeVoice(page);
+      await readyUser(page);
+      await addDish(page);
+      await openVoice(page);
+      await check(page, "listening");
+      await shot(page, `voice-listening-${colorScheme}`);
+      await speak(page, "preview my order", /Say confirm/);
+      await expect(overlay(page).getByRole("region", { name: "Confirm?" })).toBeVisible();
+      await check(page, "asking");
+      await shot(page, `voice-asking-${colorScheme}`);
+      await page.goto("/settings/voice");
+      await expect(page.getByText("place order", { exact: true })).toBeVisible();
+      await check(page, "/settings/voice");
+      await shot(page, `voice-settings-${colorScheme}`);
     });
 
     test("the token settings pass axe", async ({ page }) => {

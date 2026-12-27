@@ -6,6 +6,8 @@ test.describe.configure({ timeout: 90_000 });
 
 const say = async (page: Page, text: string) => {
   await page.getByRole("textbox", { name: "Message Genie" }).fill(text);
+  // The last card can be there a moment before Genie's turn is over.
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible({ timeout: 20_000 });
   await page.keyboard.press("Enter");
 };
 const cartOf = (page: Page) => page.getByRole("complementary", { name: "Cart" });

@@ -13,7 +13,7 @@ import uvicorn
 from alembic import command
 from seed.load_dataset import main as load_seed
 from sqlalchemy import make_url, text
-from starlette.responses import PlainTextResponse
+from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from tests import genie
@@ -34,9 +34,9 @@ async def _create() -> None:
 
 
 class Trouble:
-    """The real API, plus two paths with which a browser test can cause trouble.
+    """The real API, plus paths with which a browser test can cause trouble or look into it.
 
-    Both concern one order only, because other tests run at the same time.
+    Each concerns one order or voice session only, because other tests run at the same time.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -48,6 +48,10 @@ class Trouble:
         match scope.get("path", "").split("/"):
             case ["", "test", "expire", confirmation_id]:
                 await self._expire(UUID(confirmation_id))
+            case ["", "test", "turns", voice_session_id]:
+                turns = await self._turns(UUID(voice_session_id))
+                await JSONResponse(turns)(scope, receive, send)
+                return
             case ["", "test", "cut", order_id, seconds]:
                 self.down_until[order_id] = time.monotonic() + float(seconds)
                 for stream in self.streams.get(order_id, set()):
@@ -76,6 +80,21 @@ class Trouble:
 
     async def _follow(self, scope: Scope, receive: Receive, send: Send) -> None:
         await self.app(scope, receive, send)
+
+    @staticmethod
+    async def _turns(voice_session_id: UUID) -> list[dict[str, object]]:
+        engine = create_owner_engine()
+        async with engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT source, turn_index, user_message, final_output, tool_calls "
+                    "FROM session_logs WHERE voice_session_id = :id ORDER BY turn_index"
+                ),
+                {"id": voice_session_id},
+            )
+            found = [dict(row) for row in rows.mappings()]
+        await engine.dispose()
+        return found
 
     @staticmethod
     async def _expire(confirmation_id: UUID) -> None:

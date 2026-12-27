@@ -1,11 +1,5 @@
 {
-  "phrases": [
-    "confirm",
-    "yes",
-    "place order",
-    "haan",
-    "order kar"
-  ],
+  "phrases": ["confirm", "yes", "place order", "haan", "order kar"],
   "agree": [
     "confirm",
     "Confirm.",

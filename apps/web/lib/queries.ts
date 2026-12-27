@@ -69,6 +69,10 @@ export function useSignIn(kind: "signup" | "login") {
   });
 }
 
+/** What orders when it is said alone in voice mode. */
+export const useVoicePhrases = () =>
+  useQuery({ queryKey: ["voice-phrases"], queryFn: api.voicePhrases });
+
 /** Makes Genie forget all past orders. */
 export const useForget = () => useMutation({ mutationFn: api.forget });
 

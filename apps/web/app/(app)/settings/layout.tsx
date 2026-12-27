@@ -4,9 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { t } from "@/lib/strings";
+import { VOICE_OFFERED } from "@/lib/voice/settings";
 
 const TABS = [
   { href: "/settings/profile", text: t.profile.title },
+  ...(VOICE_OFFERED ? [{ href: "/settings/voice", text: t.voice.title }] : []),
   { href: "/settings/tokens", text: t.tokens.title },
 ];
 

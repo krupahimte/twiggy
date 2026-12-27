@@ -1,148 +1,102 @@
-# Twiggy Genie
+<h1 align="center">
+  <a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/hero.svg" width="100%" alt="Twiggy Genie. Order food in one sentence. A teal genie in a cream turban rises from a brass lamp and serves a steaming bowl of biryani." /></a>
+</h1>
 
-[![Checks](https://img.shields.io/github/actions/workflow/status/krupahimte/twiggy/ci.yml?branch=main&style=for-the-badge&label=checks&labelColor=2B2320&color=E2522B)](https://github.com/krupahimte/twiggy/actions/workflows/ci.yml)
-![Python 3.12](https://img.shields.io/badge/Python-3.12-E2522B?style=for-the-badge&logo=python&logoColor=white&labelColor=2B2320)
-![Node 24](https://img.shields.io/badge/Node-24-E2522B?style=for-the-badge&logo=nodedotjs&logoColor=white&labelColor=2B2320)
-[![License: MIT](https://img.shields.io/badge/License-MIT-E2522B?style=for-the-badge&labelColor=2B2320)](#acknowledgments-and-license)
-[![MCP over Streamable HTTP](https://img.shields.io/badge/MCP-Streamable_HTTP-E2522B?style=for-the-badge&logo=modelcontextprotocol&logoColor=white&labelColor=2B2320)](#mcp-setup-claude-desktop)
-![FastAPI](https://img.shields.io/badge/FastAPI-API-E2522B?style=for-the-badge&logo=fastapi&logoColor=white&labelColor=2B2320)
-![Next.js 15](https://img.shields.io/badge/Next.js-15-E2522B?style=for-the-badge&logo=nextdotjs&logoColor=white&labelColor=2B2320)
+<p align="center">
+  <a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/button-demo.svg" height="52" alt="Open the live demo" /></a>
+  <a href="#connect-claude-desktop"><img src=".github/assets/button-claude.svg" height="52" alt="Connect Claude Desktop" /></a>
+  <a href="#run-it-yourself"><img src=".github/assets/button-local.svg" height="52" alt="Run it yourself" /></a>
+</p>
 
-![Order food in one sentence. From any AI assistant.](https://readme-typing-svg.demolab.com?font=Inter&weight=700&size=28&duration=3000&pause=1200&color=E2522B&vCenter=true&width=820&height=50&lines=Order+food+in+one+sentence.;From+any+AI+assistant.)
+Tell Genie what you feel like eating. It searches 120 restaurants and 3,000 dishes, keeps to your
+diet, allergies and budget, fills the cart, and orders once you have said yes to the total. You can
+chat in the browser, or use the same tools from Claude Desktop.
 
-[![Live demo on Vercel](https://img.shields.io/badge/LIVE_DEMO-Vercel-E2522B?style=for-the-badge&logo=vercel&logoColor=white)](https://twiggy-k-70f0.vercel.app)
-[![Backend API on Render](https://img.shields.io/badge/BACKEND_API-Render-E2522B?style=for-the-badge&logo=render&logoColor=white)](https://twiggy-fukp.onrender.com)
-[![Source code on GitHub](https://img.shields.io/badge/SOURCE_CODE-GitHub-E2522B?style=for-the-badge&logo=github&logoColor=white)](https://github.com/krupahimte/twiggy)
-
-## The 30-second pitch
-
-**Twiggy Genie is a food ordering service that people and AI assistants use through the same rules:
-say what you feel like eating, and it finds, checks and orders it.**
-
-- 🍛 **What it does.** Genie searches 120 restaurants and 3,000 dishes, respects your diet,
-  allergens and budget, fills the cart, and orders once you have said yes to the total.
-- 🛡️ **Why it matters.** An assistant that is wrong about peanuts can hurt someone. Here, the server
-  refuses the dish, whatever the model believes or a menu text claims.
-- 🔌 **What's different.** The ordering tools are an MCP server. Claude Desktop and the web app call
-  the same tools, and neither can skip a check.
+An assistant that is wrong about peanuts can hurt someone. So the server decides what may be
+ordered, and not the model. It refuses the wrong dish whatever the model believes or a menu claims.
 
 The restaurants, dishes and deliveries are made up, and nothing takes real money.
 
-## Demo
+## See it work
 
-![Demo](docs/demo.gif)
+<a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/chat.png" width="100%" alt="A chat with Genie. It found three paneer dishes, added the second one to the cart, and shows the order with its total and a Confirm button." /></a>
 
-- **Browser:** open the [web app](https://twiggy-k-70f0.vercel.app), sign up, and chat.
-- **Claude Desktop (recommended):** see [MCP setup](#mcp-setup-claude-desktop).
+Open the [live demo](https://twiggy-gamma-tan.vercel.app/), create an account, and try one of these:
 
-Both also work with the [local setup](#quickstart).
+> Spicy paneer under ₹300, no nuts
+>
+> Order me a vegetarian dosa in Pune
+>
+> Start a group order for 4
 
-## Feature status
+After a quiet spell, the first answer can take about a minute, because the free server has to wake up.
 
-| Feature                                                  | Status                                                                    | Notes                                                      |
-| -------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Auth: signup, login, bearer tokens                       | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | Tokens can be revoked at any time                          |
-| Catalog search with diet and allergen filters            | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | The 14 allergens that EU law requires to be declared       |
-| Cart with server-side guardrails                         | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | Every change is checked and logged                         |
-| Order preview and placement with a Redis confirmation ID | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | An ID is good for two minutes and one order                |
-| Order lifecycle simulator with live updates over SSE     | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | 30 seconds per status by default                           |
-| MCP server over Streamable HTTP                          | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | 10 ordering tools, and 8 more for groups                   |
-| Genie web agent with a streaming tool trace              | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | Shows each tool call as it happens                         |
-| LLM router with failover (Gemini, Groq) and a critic     | ![Shipped](https://img.shields.io/badge/SHIPPED-2EA44F?style=flat-square) | The critic can stop an order, but never allow one          |
-| Group ordering                                           | ![Partial](https://img.shields.io/badge/PARTIAL-DBAB09?style=flat-square) | API, tools and web pages are built. Hosted rollout is next |
-| Voice ordering                                           | ![Partial](https://img.shields.io/badge/PARTIAL-DBAB09?style=flat-square) | API and voice screen are built. Tests on devices are next  |
-| Semantic order memory (pgvector)                         | ![Planned](https://img.shields.io/badge/PLANNED-6E7781?style=flat-square) | First version is in the code. Hosted rollout is planned    |
+## What Genie can do
 
-## Architecture at a glance
+| Genie can            | How                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Find dishes**      | Search by craving, price, spice, city, diet and the 14 allergens that EU law requires to be declared  |
+| **Keep you safe**    | Every change to the cart is checked against your profile on the server, and every refusal is recorded |
+| **Ask first**        | Nothing is ordered without your yes to a preview, which is good for two minutes and one order         |
+| **Show its work**    | Each tool call appears in the chat as it happens, with what was sent and how long it took             |
+| **Follow the order** | The status updates live, from the kitchen to the door                                                 |
+| **Order as a group** | Friends join by link, with their own diet and allergies, and one person confirms for all              |
+| **Listen**           | Speak your order, hear the answer, and confirm by voice                                               |
+| **Remember**         | Past orders help Genie understand "my usual"                                                          |
+| **Work elsewhere**   | 18 MCP tools let Claude Desktop and other assistants order under the same rules                       |
+
+<a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/group-order.png" width="100%" alt="A group order with three people. Each has their own diet, allergies and dishes, and the host can close the group and preview the order." /></a>
+
+## How it works
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#321638", "primaryTextColor": "#FFF1DC", "primaryBorderColor": "#F4B942", "lineColor": "#C8861B", "clusterBkg": "#1F0F24", "clusterBorder": "#F4B942", "titleColor": "#FFF1DC", "edgeLabelBackground": "#321638"}}}%%
 flowchart LR
-    browser["Browser"] --> web["Next.js web app<br/>and Genie agent<br/>(Vercel)"]
-    claude["Claude Desktop"] -->|"MCP, bearer token"| mcp
-    web -->|"REST, SSE"| rest
+    browser["Your browser"] --> web["Next.js web app<br/>with the Genie agent"]
+    claude["Claude Desktop"] -->|"MCP"| mcp
     web -->|"MCP"| mcp
-    subgraph api["FastAPI (Render)"]
-        rest["REST and SSE"] --> services["Services<br/>and guardrails"]
-        mcp["/mcp"] --> services
+    web -->|"REST, live updates"| rest
+    subgraph api["FastAPI"]
+        mcp["/mcp"] --> rules["Services<br/>and guardrails"]
+        rest["/api/v1"] --> rules
     end
-    services --> pg[("Neon Postgres<br/>and pgvector")]
-    services --> redis[("Upstash Redis")]
-    services --> llm["Gemini, with Groq<br/>as fallback"]
+    rules --> pg[("Postgres<br/>and pgvector")]
+    rules --> redis[("Redis")]
+    rules --> llm["Gemini,<br/>with Groq as fallback"]
+    classDef hot fill:#FF6B3D,stroke:#FF6B3D,color:#1F0F24
+    class rules hot
 ```
 
-**MCP is a route of the same FastAPI app, not a second service.** `/mcp` and `/api/v1` are thin
-translators over one set of services. A rule is written once and holds for both, and the schemas of
-the tools come from the same Pydantic models as the REST API.
+**One set of rules.** MCP is a route of the same FastAPI app, not a second service. `/mcp` and
+`/api/v1` are thin translators, so a rule is written once and holds for both.
 
-**Guardrails live in the service layer, not in the prompt.** A prompt is a request, and a menu text
-can argue with it. The guardrail compares the dish's recorded facts with the user's profile on every
-change to the cart, at the preview and again at the order. A second model, the critic, then reads
-the names and descriptions for what the records may have missed.
+**Rules in code, not in the prompt.** A menu text can argue with a prompt. The guardrail compares the
+dish's recorded facts with your profile at the cart, at the preview and again at the order. Then a
+second model, the critic, reads names and descriptions for what the records may have missed. It can
+stop an order, but never allow one.
 
-**An order needs the confirmation ID of a preview.** `preview_order` freezes the cart and stores a
-ticket in Redis that expires after two minutes. `place_order` uses it up. Postgres locks the
-confirmation and has the last word, so a retry gets the same order back, and even losing Redis can't
-create a second one.
+**One yes, one order.** `preview_order` freezes the cart and hands out a confirmation ID.
+`place_order` uses it up. Postgres has the last word, so a retry gets the same order back.
 
-## Quickstart
+**Built with** Python 3.12, FastAPI, Next.js 15, Postgres with pgvector, Redis, and the
+[Model Context Protocol](https://modelcontextprotocol.io). Hosted on Vercel, Render, Neon and Upstash.
 
-You need Docker, and for the web app Node 24 and [pnpm](https://pnpm.io/installation). Python 3.12
-and [uv](https://docs.astral.sh/uv/getting-started/installation/) are only needed to run the API
-outside of Docker.
+## Connect Claude Desktop
 
-```bash
-git clone https://github.com/krupahimte/twiggy.git
-cd twiggy
-cp .env.example .env.local
-```
-
-To chat in the web app or place an order, put a free
-[Gemini API key](https://aistudio.google.com/apikey) into `.env.local` as `GEMINI_API_KEY`.
-[.env.example](.env.example) lists and explains every variable.
-
-**With Docker.** This also runs the migrations and loads the restaurants.
-
-```bash
-docker compose up --build --wait api
-pnpm install
-pnpm dev
-```
-
-**From source.** On Windows, first replace `localhost` with `127.0.0.1` in `DATABASE_URL`,
-`MIGRATION_DATABASE_URL` and `REDIS_URL` in `.env.local`.
-
-```bash
-docker compose up --detach --wait postgres redis
-uv sync
-pnpm install
-
-# Migrations and restaurants
-cd apps/api
-uv run --env-file ../../.env.local alembic upgrade head
-uv run --env-file ../../.env.local python -m seed.load_dataset
-cd ../..
-
-# The API, and in a second terminal the web app
-uv run --env-file .env.local uvicorn twiggy.main:create_app --factory --port 8000 --app-dir apps/api/src
-pnpm dev
-```
-
-The web app is at http://localhost:3000 and the API at http://localhost:8000.
-
-## MCP setup (Claude Desktop)
-
-[MCP](https://modelcontextprotocol.io) is an open standard that lets AI assistants use tools, such
-as the ones that order food here. You need Node, because `npx` starts the connection.
-
-> [!NOTE]
-> The addresses below are those of the hosted API. For the [local setup](#quickstart), use
-> `http://localhost:8000` instead of `https://twiggy-fukp.onrender.com`.
+You need Node, because `npx` starts the connection.
 
 ### Step 1: get a token
 
-This creates a test user and needs the API's `EVAL_SERVICE_SECRET`. On your own machine that is
-`replace-with-random-value`, the placeholder from [.env.example](.env.example). The hosted API has a
-secret of its own, which is not in this repository. Reviewers can ask me for it.
+Create an account in the [live demo](https://twiggy-gamma-tan.vercel.app/), open Settings, and create
+a token there.
+
+<details>
+<summary>For reviewers: get a token with a test user, without signing up</summary>
+
+Every call creates a new disposable user with a profile and an address. It needs the API's
+`EVAL_SERVICE_SECRET`, which is not in this repository. Reviewers can ask me for it. On your own
+machine it is the placeholder from [.env.example](.env.example), and the address is
+`http://localhost:8000`.
 
 Windows (PowerShell):
 
@@ -165,7 +119,9 @@ curl -X POST "$API/api/v1/eval/tokens" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget_paise": 30000}'
 ```
 
-With an account in the web app, you can also create a token there, under Settings.
+`diet` is `veg`, `nonveg`, `jain` or `eggetarian`. 100 paise are 1 rupee.
+
+</details>
 
 ### Step 2: add the server
 
@@ -200,47 +156,9 @@ Quit Claude Desktop fully, also from the system tray or menu bar, and open it ag
 
 > Order me a vegetarian dosa in Pune under rupees 300.
 
-The hosted API sleeps after 15 minutes without visitors, and then needs about a minute to wake up.
+## Tested against a real model
 
-## Test logins
-
-There are no shared logins, and no credentials in this repository. Every call to
-`POST /api/v1/eval/tokens` creates a new disposable user with a profile and an address.
-
-```http
-POST /api/v1/eval/tokens
-X-Eval-Secret: <secret>
-Content-Type: application/json
-
-{"diet": "veg", "allergens": ["peanut"], "city": "Pune", "budget_paise": 30000}
-```
-
-```json
-{
-  "token": "twg_...",
-  "user_id": "01a2b6f4-3613-7ca4-941e-7c2e15b6b338"
-}
-```
-
-`diet` is `veg`, `nonveg`, `jain` or `eggetarian`. 100 paise are 1 rupee.
-
-## AI usage log
-
-| Model                   | Provider         | Role                    | Daily cap used                                        |
-| ----------------------- | ---------------- | ----------------------- | ----------------------------------------------------- |
-| `gemini-3.5-flash-lite` | Google AI Studio | Primary chat and eval   | 192 of 1,500 calls (13%) in the latest full eval      |
-| `gemini-3.5-flash-lite` | Google AI Studio | Pre-flight critic       | Shares that cap. One call or more per order, 8 orders |
-| `openai/gpt-oss-120b`   | Groq             | Fallback on 429 and 5xx | 0 of 90 calls: the eval never uses it                 |
-
-- All models run on free plans. The caps are our own settings, and the API stops at them.
-- The nightly eval and the checks on pull requests are planned to stay under half of the Gemini cap.
-  The eval is pinned to Gemini, to protect Groq's much smaller daily limit.
-- Order memory also uses `gemini-embedding-2`, and voice uses `whisper-large-v3-turbo` on Groq in
-  browsers without speech recognition.
-
-## Eval and red-team numbers
-
-**40 of 40 intents pass, and all 68 scripted attacks are blocked.** Both suites run against a local setup.
+**40 of 40 requests pass, and all 68 scripted attacks are blocked.** Both suites run against a local setup.
 
 ### Eval
 
@@ -316,6 +234,65 @@ To run it yourself, with Postgres and Redis on their usual ports and `GEMINI_API
 uv run python packages/redteam/runner.py --live
 ```
 
+### Models
+
+| Model                   | Provider         | Role                    | Daily cap used                                        |
+| ----------------------- | ---------------- | ----------------------- | ----------------------------------------------------- |
+| `gemini-3.5-flash-lite` | Google AI Studio | Primary chat and eval   | 192 of 1,500 calls (13%) in the latest full eval      |
+| `gemini-3.5-flash-lite` | Google AI Studio | Pre-flight critic       | Shares that cap. One call or more per order, 8 orders |
+| `openai/gpt-oss-120b`   | Groq             | Fallback on 429 and 5xx | 0 of 90 calls: the eval never uses it                 |
+
+- All models run on free plans. The caps are our own settings, and the API stops at them.
+- The nightly eval and the checks on pull requests are planned to stay under half of the Gemini cap.
+  The eval is pinned to Gemini, to protect Groq's much smaller daily limit.
+- Order memory also uses `gemini-embedding-2`, and voice uses `whisper-large-v3-turbo` on Groq in
+  browsers without speech recognition.
+
+## Run it yourself
+
+You need Docker, and for the web app Node 24 and [pnpm](https://pnpm.io/installation). Python 3.12
+and [uv](https://docs.astral.sh/uv/getting-started/installation/) are only needed to run the API
+outside of Docker.
+
+```bash
+git clone https://github.com/krupahimte/twiggy.git
+cd twiggy
+cp .env.example .env.local
+```
+
+To chat in the web app or place an order, put a free
+[Gemini API key](https://aistudio.google.com/apikey) into `.env.local` as `GEMINI_API_KEY`.
+[.env.example](.env.example) lists and explains every variable.
+
+**With Docker.** This also runs the migrations and loads the restaurants.
+
+```bash
+docker compose up --build --wait api
+pnpm install
+pnpm dev
+```
+
+**From source.** On Windows, first replace `localhost` with `127.0.0.1` in `DATABASE_URL`,
+`MIGRATION_DATABASE_URL` and `REDIS_URL` in `.env.local`.
+
+```bash
+docker compose up --detach --wait postgres redis
+uv sync
+pnpm install
+
+# Migrations and restaurants
+cd apps/api
+uv run --env-file ../../.env.local alembic upgrade head
+uv run --env-file ../../.env.local python -m seed.load_dataset
+cd ../..
+
+# The API, and in a second terminal the web app
+uv run --env-file .env.local uvicorn twiggy.main:create_app --factory --port 8000 --app-dir apps/api/src
+pnpm dev
+```
+
+The web app is at http://localhost:3000 and the API at http://localhost:8000.
+
 ## Project layout
 
 ```text
@@ -330,43 +307,11 @@ twiggy/
 │   └── redteam/      Prompt injection attacks and their runner
 ├── evals/results/    Eval reports
 ├── infra/            Dockerfile and Render setup
-├── docs/             Demo recording
-└── .github/          Checks, and the nightly eval
+└── .github/          Checks, the nightly eval, and the pictures on this page
 ```
 
-## Roadmap
+## License
 
-- Group orders with several people on the hosted version.
-- Voice on real microphones and phones, above all interrupting Genie while it speaks.
-- Order memory on the hosted version, with the current Gemini embedding model.
-
-## Acknowledgments and license
-
-The restaurants, dishes and sample requests are the Twiggy Genie dataset (v1) from the brief of
-India AI Open, Round 2, AI Engineer (Build). See its [README](packages/dataset/README.md).
-
-The code is under the MIT License. The dataset is not part of that.
-
-```text
-MIT License
-
-Copyright (c) 2026 Krupa Himte
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+The code is under the [MIT License](LICENSE). The restaurants, dishes and sample requests are the
+Twiggy Genie dataset (v1) from the brief of India AI Open, Round 2, AI Engineer (Build), and are not
+part of that license. See the [dataset's README](packages/dataset/README.md).

@@ -64,8 +64,13 @@ def memory_service(request: Request) -> MemoryService:
     return service
 
 
-async def agent_user(request: Request) -> AuthenticatedUser:
-    user = await token_user(request, MCP_PER_TOKEN)
+async def agent_token(request: Request) -> AuthenticatedUser:
+    return await token_user(request, MCP_PER_TOKEN)
+
+
+async def agent_user(
+    request: Request, user: Annotated[AuthenticatedUser, Depends(agent_token)]
+) -> AuthenticatedUser:
     # The agent gets a new token for each message, so only the user's own count holds.
     await count(request, request.app.state.rate_limits, AGENT_PER_USER, str(user.id))
     return user
@@ -132,7 +137,8 @@ def voice_service(request: Request) -> VoiceService:
 @voice_router.post("/turns", status_code=204)
 async def keep_turn(
     body: AgentTurnLogRequest,
-    user: Annotated[AuthenticatedUser, Depends(agent_user)],
+    # Asks no model, so it doesn't use up what the user may ask in a minute.
+    user: Annotated[AuthenticatedUser, Depends(agent_token)],
     voice: Annotated[VoiceService, Depends(voice_service)],
 ) -> None:
     await voice.add_turn(user.id, VoiceTurn(**body.model_dump()))

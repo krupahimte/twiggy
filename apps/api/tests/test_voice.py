@@ -20,6 +20,7 @@ from tests.test_order_preview import customer, fill, rows
 from tests.test_token_routes import new_token, signed_in
 from twiggy.db.models import SessionLog, VoiceSession
 from twiggy.db.session import create_owner_engine
+from twiggy.services.rate_limit_service import AGENT_PER_USER
 
 
 async def heard(me: Browser, confirmation: str, said: str) -> tuple[int, Any]:
@@ -146,6 +147,10 @@ def test_a_spoken_turn_is_kept_as_it_was(app_login: None, monkeypatch: pytest.Mo
         await engine.dispose()
         assert await keep(token, **secret) == 204
         assert len(await rows(mine)) == 1
+
+        # Keeping turns doesn't use up what the user may ask in a minute.
+        for _ in range(AGENT_PER_USER.requests):
+            assert await keep(token, **secret) == 204
 
     with_app(monkeypatch, work)
 

@@ -57,6 +57,7 @@ from twiggy.services.voice_service import VoiceService
 from twiggy.telemetry.logging import configure_logging
 from twiggy.telemetry.metrics import flush_metrics, install_metrics, start_from_zero
 from twiggy.telemetry.tracing import build_tracer_provider
+from twiggy.transport.body_limit import BodyLimitMiddleware
 from twiggy.transport.cookies import CookieMiddleware
 from twiggy.transport.csrf import CsrfGuard
 from twiggy.transport.errors import add_error_handlers
@@ -83,6 +84,7 @@ from twiggy.transport.rest.agent import WebAppOnly
 from twiggy.transport.rest.eval import EvalGuard
 from twiggy.transport.sse import groups as group_stream
 from twiggy.transport.sse import orders as order_stream
+from twiggy.transport.sse.open_streams import OpenStreams
 from twiggy.workers.group_sweeper import GroupSweeper
 from twiggy.workers.memory_writer import MemoryWriter
 from twiggy.workers.order_simulator import OrderSimulator
@@ -267,6 +269,7 @@ def create_app() -> RequestIdMiddleware:
         web_app_only = Depends(WebAppOnly(settings.proxy_secret))
         app.include_router(agent.voice_router, dependencies=[web_app_only])
     app.state.web_origin = web_origin
+    app.state.open_streams = OpenStreams()
     app.state.proxy_secret = settings.proxy_secret
     secure = settings.twiggy_env != "local"
     app.state.guest_cookies = GuestCookies(settings.session_secret, secure)
@@ -274,6 +277,7 @@ def create_app() -> RequestIdMiddleware:
     mcp = McpEndpoint(build_server(shop), settings.allowed_origins)
     app.router.routes.append(mcp.route)
     add_error_handlers(app)
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(RateLimitHeadersMiddleware)
     app.add_middleware(
         CookieMiddleware,

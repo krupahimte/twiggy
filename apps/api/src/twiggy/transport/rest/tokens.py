@@ -9,8 +9,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 
+from twiggy.services.rate_limit_service import TOKENS_PER_USER
 from twiggy.services.token_service import TokenService
 from twiggy.transport.auth import CookieUser
+from twiggy.transport.rate_limit import count
 from twiggy_schemas.user import TokenCreatedResponse, TokenCreateRequest, TokenListResponse
 
 router = APIRouter(prefix="/tokens")
@@ -31,8 +33,9 @@ async def active(user: CookieUser, tokens: Tokens) -> TokenListResponse:
 
 @router.post("", status_code=201)
 async def create(
-    body: TokenCreateRequest, user: CookieUser, tokens: Tokens
+    request: Request, body: TokenCreateRequest, user: CookieUser, tokens: Tokens
 ) -> TokenCreatedResponse:
+    await count(request, request.app.state.rate_limits, TOKENS_PER_USER, str(user.id))
     return await tokens.create(user.id, body.label)
 
 

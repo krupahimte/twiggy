@@ -44,6 +44,7 @@ HTTP_CODES = {
     400: ErrorCode.VALIDATION_MALFORMED_JSON,
     404: ErrorCode.NOT_FOUND,
     405: ErrorCode.METHOD_NOT_ALLOWED,
+    413: ErrorCode.VALIDATION_OUT_OF_RANGE,
 }
 
 log = structlog.stdlib.get_logger(__name__)

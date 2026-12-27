@@ -2,3 +2,10 @@ packages:
   - apps/web
   - packages/eval
   - packages/schemas
+
+# Fixed versions of packages that ours still ask for in an older, vulnerable one.
+overrides:
+  "cross-spawn@7": ^7.1.1
+  "js-yaml@4": ^4.3.2
+  "postcss@8": ^8.5.23
+  "semver@7": ^7.8.6

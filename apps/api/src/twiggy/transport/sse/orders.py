@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Depends, Header
 from fastapi.sse import EventSourceResponse, format_sse_event
 from starlette.responses import Response
 
@@ -13,6 +13,7 @@ from twiggy.domain.errors import UpstreamError
 from twiggy.services.order_service import OrderService
 from twiggy.transport.auth import CurrentUser
 from twiggy.transport.rest.orders import Orders
+from twiggy.transport.sse.open_streams import user_stream
 from twiggy_schemas.entities import OrderEvent
 from twiggy_schemas.enums import OrderStatus
 from twiggy_schemas.events import OrderCancelledEvent, OrderDeliveredEvent, StatusChangedEvent
@@ -45,7 +46,7 @@ async def _stream(
         log.warning("order_stream_broken", order_id=str(order_id), exc_info=True)
 
 
-@router.get("/orders/{order_id}")
+@router.get("/orders/{order_id}", dependencies=[Depends(user_stream)])
 async def follow(
     order_id: UUID,
     user: CurrentUser,

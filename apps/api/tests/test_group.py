@@ -26,7 +26,7 @@ from tests.test_order_stream import watching
 from tests.test_token_routes import new_token
 from twiggy.db.models import Dish, GroupCart, GroupParticipant, GuardrailLog, Order
 from twiggy.domain.errors import RedisUnavailableError
-from twiggy.repositories.group_channel_repo import GroupChannelRepo
+from twiggy.repositories.group_channel_repo import GroupChannelRepo, GroupNews
 from twiggy.services import group_service
 from twiggy.workers.group_sweeper import GroupSweeper
 
@@ -420,6 +420,34 @@ def test_time_runs_out(monkeypatch: pytest.MonkeyPatch) -> None:
         assert row.status == "expired"
         async with watching(guest, group.id, "groups") as stream:
             assert stream.status == 204
+
+    with_app(monkeypatch, work)
+
+
+def test_an_order_announced_late_is_still_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = menu(dal={})
+    monkeypatch.setattr(group_service, "KEEP_ALIVE", timedelta(seconds=0.1))
+    publish = GroupChannelRepo.publish
+
+    async def late(self: GroupChannelRepo, group_id: UUID, news: GroupNews) -> None:
+        if news.event == "order_placed":
+            # The group is over by now, and the stream looks at it several times meanwhile.
+            await asyncio.sleep(0.7)
+        await publish(self, group_id, news)
+
+    monkeypatch.setattr(GroupChannelRepo, "publish", late)
+
+    async def work(app: ASGIApp) -> None:
+        group = await started(app, ids["place"])
+        guest, _ = await group.join()
+        await group.add(guest, ids["dal"])
+        async with watching(guest, group.id, "groups") as stream:
+            await group.host.send("POST", f"{group.path}/close")
+            shown = (await group.host.send("POST", f"{group.path}/preview"))[1]
+            order = {"confirmation_id": shown["confirmation_id"]}
+            await group.host.send("POST", f"{group.path}/place", order, X_Idempotency_Key="a" * 32)
+            heard = [event["event"] for event in await stream.rest() if "event" in event]
+        assert heard == ["cart_closed", "order_placed"]
 
     with_app(monkeypatch, work)
 

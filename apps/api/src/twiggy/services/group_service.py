@@ -55,6 +55,8 @@ from twiggy_schemas.group import (
 from twiggy_schemas.order import OrderDetail, OrderPreviewResponse
 
 OVER = {GroupStatus.EXPIRED, GroupStatus.ORDERED}
+# How long the announcement of a change may follow the change itself.
+LAST_NEWS = timedelta(seconds=2)
 
 log = structlog.stdlib.get_logger(__name__)
 
@@ -359,6 +361,9 @@ class GroupService:
                 found = await news(KEEP_ALIVE)
                 yield found
                 if found is None and not await self.is_running(group_id, caller):
+                    # It ended just now, and what ended it may still be on its way.
+                    while last := await news(LAST_NEWS):
+                        yield last
                     return
                 if found and found.event == "order_placed":
                     return

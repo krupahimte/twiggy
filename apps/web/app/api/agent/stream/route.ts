@@ -72,13 +72,18 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const pass = await borrowToken(request.headers);
     cleanups.push(pass.revoke);
+    const opening = openShop(pass.token);
+    // Closed also if it opens only after something else has failed.
+    cleanups.unshift(() =>
+      opening.then(
+        (client) => client.close(),
+        () => {},
+      ),
+    );
     const [{ profile }, memories, shop] = await Promise.all([
       me(pass.token),
       recall(pass.token, messages),
-      openShop(pass.token).then((client) => {
-        cleanups.unshift(() => client.close());
-        return client.tools();
-      }),
+      opening.then((client) => client.tools()),
     ]);
     if (!profile) {
       await cleanUp();

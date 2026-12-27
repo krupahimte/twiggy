@@ -317,7 +317,8 @@
           "custom": {
             "showPoints": "auto",
             "spanNulls": true
-          }
+          },
+          "max": 1
         },
         "overrides": []
       },
@@ -355,7 +356,8 @@
           "custom": {
             "showPoints": "auto",
             "spanNulls": true
-          }
+          },
+          "max": 1
         },
         "overrides": []
       },

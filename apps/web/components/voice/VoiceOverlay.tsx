@@ -14,7 +14,7 @@ import {
   toolParts,
 } from "@/lib/agent/messages";
 import { api } from "@/lib/api-client/client";
-import { ApiError } from "@/lib/api-client/errors";
+import { ApiError, mayHaveOrdered } from "@/lib/api-client/errors";
 import { rupees } from "@/lib/format";
 import { usePlaceOrder } from "@/lib/queries";
 import { t } from "@/lib/strings";
@@ -119,14 +119,18 @@ export function VoiceOverlay(props: VoiceOverlayProps) {
       onPlaced(latest ?? "", { confirmation_id: id, order_id: placed.id });
       void engine?.speak(t.voice.placed);
     } catch (reason) {
-      const lost = sent && reason instanceof ApiError && reason.unreachable;
+      const answered = reason instanceof ApiError && !reason.unreachable;
+      // Whatever is wrong with the preview itself, another yes won't mend it.
+      const useless = answered && reason.code?.startsWith("CONFIRMATION_");
+      // An unused preview can't have ordered anything, unless the server says it was used.
+      const unclear = (sent || useless) && mayHaveOrdered(reason);
       const why = reason instanceof Error ? reason.message : t.errors.unexpected;
-      const text = lost
+      const text = unclear
         ? `${t.order.unknownTitle}. ${t.order.unknownHint}`
         : `${t.order.failedTitle}. ${why}`;
       setProblem(text);
       // After a lost connection, the same yes may be given again. It can't order twice.
-      if (!lost && sent) setDropped(latest);
+      if (useless || (sent && answered)) setDropped(latest);
       void engine?.speak(text);
     } finally {
       setPlacing(false);

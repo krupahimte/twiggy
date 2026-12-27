@@ -25,6 +25,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether an error while placing an order leaves open if there is one now. */
+export const mayHaveOrdered = (error: unknown) =>
+  !(error instanceof ApiError) || error.unreachable || error.code === "CONFIRMATION_CONSUMED";
+
 export const unreachable = (status = 0) => new ApiError(t.errors.unreachable, status, null);
 
 function fieldNames(details: Record<string, unknown>): string[] {

@@ -255,6 +255,47 @@ test("an order that fails is said and shown, and isn't placed", async ({ page })
   expect(await orders(page)).toEqual([]);
 });
 
+for (const [name, path, status, code, answer] of [
+  [
+    "an expired preview",
+    "voice/confirm",
+    410,
+    "CONFIRMATION_EXPIRED",
+    /Your order was NOT placed. No longer good/,
+  ],
+  [
+    "a preview that was used before the yes",
+    "voice/confirm",
+    422,
+    "CONFIRMATION_CONSUMED",
+    /We don't know if your order went through/,
+  ],
+  [
+    "a preview that was used elsewhere",
+    "orders/place",
+    422,
+    "CONFIRMATION_CONSUMED",
+    /We don't know if your order went through/,
+  ],
+] as const) {
+  test(`${name} is explained, and not asked about again`, async ({ page }) => {
+    await fakeVoice(page);
+    await readyUser(page);
+    await addDish(page);
+    await openVoice(page);
+    await speak(page, "preview my order", /Say confirm/);
+    const request_id = "00000000-0000-4000-8000-000000000000";
+    await page.route(`**/api/v1/${path}`, (route) =>
+      route.fulfill({
+        status,
+        json: { error: { code, message: "No longer good.", details: {}, request_id } },
+      }),
+    );
+    await speak(page, "confirm", answer);
+    await expect(asking(page)).toBeHidden();
+  });
+}
+
 test("an order above the budget needs two yeses", async ({ page }) => {
   await fakeVoice(page);
   await readyUser(page);

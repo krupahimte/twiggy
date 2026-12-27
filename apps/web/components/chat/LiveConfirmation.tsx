@@ -11,7 +11,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/primitives/Button";
 import { Modal } from "@/components/primitives/Modal";
 import type { Placed } from "@/lib/agent/messages";
-import { ApiError } from "@/lib/api-client/errors";
+import { ApiError, mayHaveOrdered } from "@/lib/api-client/errors";
 import { useCart, usePlaceOrder } from "@/lib/queries";
 import { t } from "@/lib/strings";
 import { ConfirmationCard, useExpired } from "./ConfirmationCard";
@@ -21,10 +21,6 @@ const key = (items: CartItemResponse[]) =>
     .map((item) => `${item.dish_id} ${item.quantity} ${item.price_paise}`)
     .sort()
     .join("|");
-
-/** Whether an error leaves open if there is an order now. */
-const isUnclear = (error: Error) =>
-  !(error instanceof ApiError) || error.unreachable || error.code === "CONFIRMATION_CONSUMED";
 
 interface Props {
   preview: OrderPreviewResponse;
@@ -92,7 +88,7 @@ export function PlacingCard({
       },
     );
   };
-  const unclear = failure !== null && isUnclear(failure);
+  const unclear = failure !== null && mayHaveOrdered(failure);
   return (
     <>
       <ConfirmationCard

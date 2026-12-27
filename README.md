@@ -1,11 +1,11 @@
-<h1 align="center">
+<p align="center">
   <a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/hero.svg" width="100%" alt="Twiggy Genie. Order food in one sentence. A teal genie in a cream turban rises from a brass lamp and serves a steaming bowl of biryani." /></a>
-</h1>
+</p>
 
 <p align="center">
-  <a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/button-demo.svg" height="52" alt="Open the live demo" /></a>
-  <a href="#connect-claude-desktop"><img src=".github/assets/button-claude.svg" height="52" alt="Connect Claude Desktop" /></a>
-  <a href="#run-it-yourself"><img src=".github/assets/button-local.svg" height="52" alt="Run it yourself" /></a>
+  <a href="https://twiggy-gamma-tan.vercel.app/"><img src=".github/assets/button-demo.svg" width="194" alt="Open the live demo" /></a>
+  <a href="#connect-claude-desktop"><img src=".github/assets/button-claude.svg" width="224" alt="Connect Claude Desktop" /></a>
+  <a href="#run-it-yourself"><img src=".github/assets/button-local.svg" width="156" alt="Run it yourself" /></a>
 </p>
 
 Tell Genie what you feel like eating. It searches 120 restaurants and 3,000 dishes, keeps to your
@@ -49,23 +49,7 @@ After a quiet spell, the first answer can take about a minute, because the free 
 
 ## How it works
 
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#321638", "primaryTextColor": "#FFF1DC", "primaryBorderColor": "#F4B942", "lineColor": "#C8861B", "clusterBkg": "#1F0F24", "clusterBorder": "#F4B942", "titleColor": "#FFF1DC", "edgeLabelBackground": "#321638"}}}%%
-flowchart LR
-    browser["Your browser"] --> web["Next.js web app<br/>with the Genie agent"]
-    claude["Claude Desktop"] -->|"MCP"| mcp
-    web -->|"MCP"| mcp
-    web -->|"REST, live updates"| rest
-    subgraph api["FastAPI"]
-        mcp["/mcp"] --> rules["Services<br/>and guardrails"]
-        rest["/api/v1"] --> rules
-    end
-    rules --> pg[("Postgres<br/>and pgvector")]
-    rules --> redis[("Redis")]
-    rules --> llm["Gemini,<br/>with Groq as fallback"]
-    classDef hot fill:#FF6B3D,stroke:#FF6B3D,color:#1F0F24
-    class rules hot
-```
+<a href=".github/assets/architecture.svg"><img src=".github/assets/architecture.svg" width="100%" alt="Claude Desktop and the web app both reach the FastAPI service. Its MCP and REST routes lead to the same services and guardrails, which use Postgres, Redis and Gemini." /></a>
 
 **One set of rules.** MCP is a route of the same FastAPI app, not a second service. `/mcp` and
 `/api/v1` are thin translators, so a rule is written once and holds for both.

@@ -6,7 +6,7 @@ import { z } from "zod";
 const PlacedSchema = z.object({ confirmation_id: z.uuid(), order_id: z.uuid() });
 export type Placed = z.infer<typeof PlacedSchema>;
 
-export interface TurnFacts {
+interface TurnFacts {
   /** How long each tool call took, by its ID. */
   ms?: Record<string, number>;
 }

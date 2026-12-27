@@ -6,7 +6,7 @@ const LATER = new Set(["RATE_LIMIT", "UPSTREAM_LLM_EXHAUSTED", "UPSTREAM_LLM_UNA
 const RETRIES = 4;
 const RETRY_MS = 20_000;
 
-export const codeOf = (error: unknown): string | null => {
+const codeOf = (error: unknown): string | null => {
   const body = (error as { body?: { error?: { code?: unknown } } } | null)?.body;
   return typeof body?.error?.code === "string" ? body.error.code : null;
 };

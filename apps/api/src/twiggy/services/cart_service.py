@@ -1,6 +1,5 @@
 """The user's cart. Every change runs under the guardrail."""
 
-from dataclasses import dataclass
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -12,26 +11,18 @@ from twiggy.domain.errors import (
     QuantityTooHighError,
 )
 from twiggy.repositories.cart_repo import CartEdit, CartRepo
-from twiggy.services.guardrail_service import Guard, GuardrailService, over_budget
+from twiggy.services.guardrail_service import Guard, GuardrailService
 from twiggy_schemas.cart import CartItemResponse, CartResponse
 
 
-@dataclass(frozen=True)
-class CartView:
-    cart: CartResponse
-    # Only a warning. The cart's response has no field for it, the order preview does.
-    over_budget: bool
-
-
-def _view(state: CartState) -> CartView:
-    cart = CartResponse(
+def _response(state: CartState) -> CartResponse:
+    return CartResponse(
         id=state.id,
         restaurant_id=state.restaurant_id,
         items=[CartItemResponse.model_validate(line) for line in state.lines],
         subtotal_paise=state.subtotal_paise,
         updated_at=state.updated_at,
     )
-    return CartView(cart, over_budget(state.subtotal_paise))
 
 
 async def _put(edit: CartEdit, guard: Guard, dish_id: UUID, quantity: int) -> CartState:
@@ -49,10 +40,10 @@ class CartService:
         self.carts = carts
         self.guardrail = guardrail
 
-    async def get(self, user_id: UUID) -> CartView:
-        return _view(await self.carts.get(user_id))
+    async def get(self, user_id: UUID) -> CartResponse:
+        return _response(await self.carts.get(user_id))
 
-    async def add(self, user_id: UUID, dish_id: UUID, quantity: int) -> CartView:
+    async def add(self, user_id: UUID, dish_id: UUID, quantity: int) -> CartResponse:
         """Add a dish, or more of one that is already in the cart."""
         given: dict[str, JsonValue] = {"dish_id": str(dish_id), "quantity": quantity}
         async with (
@@ -61,9 +52,9 @@ class CartService:
         ):
             have = sum(line.quantity for line in edit.before.lines if line.dish_id == dish_id)
             state = await _put(edit, guard, dish_id, have + quantity)
-        return _view(state)
+        return _response(state)
 
-    async def change(self, user_id: UUID, item_id: UUID, quantity: int) -> CartView:
+    async def change(self, user_id: UUID, item_id: UUID, quantity: int) -> CartResponse:
         """Set a quantity. Checked like a new dish, because the profile may have changed since."""
         given: dict[str, JsonValue] = {"item_id": str(item_id), "quantity": quantity}
         async with (
@@ -74,7 +65,7 @@ class CartService:
             if not found:
                 raise CartItemNotFoundError
             state = await _put(edit, guard, found[0], quantity)
-        return _view(state)
+        return _response(state)
 
     async def remove(self, user_id: UUID, item_id: UUID) -> None:
         async with (

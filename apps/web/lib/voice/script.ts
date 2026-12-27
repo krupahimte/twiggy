@@ -11,7 +11,7 @@ import type { DishChoice } from "../agent/tools.ts";
 import { t } from "../strings.ts";
 
 /** An amount as one says it, without a symbol that some voices skip. */
-export const spokenRupees = (paise: number) =>
+const spokenRupees = (paise: number) =>
   t.voice.rupees(Math.round(paise / 100).toLocaleString("en-IN"));
 
 const listed = (parts: string[]) =>
@@ -19,7 +19,7 @@ const listed = (parts: string[]) =>
     ? `${parts.slice(0, -1).join(", ")} ${t.voice.and} ${parts.at(-1)}`
     : (parts[0] ?? "");
 
-export function sayPreview(preview: OrderPreviewResponse, phrases: string[]): string {
+function sayPreview(preview: OrderPreviewResponse, phrases: string[]): string {
   const { items, restaurant, total_paise: total, eta_minutes: eta } = preview;
   const dishes = listed(items.map((item) => `${item.quantity} ${item.dish_name}`));
   return `${t.voice.preview(dishes, restaurant.name, spokenRupees(total), eta)} ${t.voice.askSpoken(phrases[0] ?? "")}`;

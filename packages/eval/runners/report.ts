@@ -48,7 +48,7 @@ const SummarySchema = z.object({
 });
 export type Summary = z.infer<typeof SummarySchema>;
 
-export const ReportSchema = z.object({
+const ReportSchema = z.object({
   started_at: z.string(),
   commit: z.string(),
   models: z.array(z.string()),

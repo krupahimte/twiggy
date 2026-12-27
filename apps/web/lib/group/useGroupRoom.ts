@@ -26,8 +26,7 @@ const EVENTS = [
 ];
 
 const keyOf = (id: string) => ["group", id];
-export const isRunning = (group?: GroupResponse) =>
-  group?.status === "open" || group?.status === "closed";
+const isRunning = (group?: GroupResponse) => group?.status === "open" || group?.status === "closed";
 
 /** What just happened, for those who cannot see it. Null for what is not worth a sentence. */
 function newsOf(name: string, data: string, group?: GroupResponse): string | null {

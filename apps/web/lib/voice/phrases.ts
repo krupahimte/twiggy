@@ -6,7 +6,7 @@ const POLITE = new Set(["please", "ok", "okay", "ji", "genie"]);
 const UNSURE = 0.4;
 const SURE = 0.6;
 
-export const wordsOf = (text: string): string[] =>
+const wordsOf = (text: string): string[] =>
   text
     .normalize("NFKC")
     .toLowerCase()

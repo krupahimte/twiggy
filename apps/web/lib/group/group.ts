@@ -15,7 +15,7 @@ const COLORS = [
   { fill: "bg-participant-10", line: "border-participant-10", css: "var(--color-participant-10)" },
 ] as const;
 
-export type ParticipantColor = (typeof COLORS)[number];
+type ParticipantColor = (typeof COLORS)[number];
 
 export interface Person extends GroupParticipantResponse {
   color: ParticipantColor;

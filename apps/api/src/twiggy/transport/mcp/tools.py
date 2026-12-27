@@ -192,7 +192,7 @@ async def get_menu(shop: Shop, user_id: UUID, given: MenuArguments) -> DishPage:
 @tool("View cart", reads=True)
 async def view_cart(shop: Shop, user_id: UUID, given: NoArguments) -> CartResponse:
     """Show the user's cart. The `id` of an item is needed to change or remove it."""
-    return (await shop.carts.get(user_id)).cart
+    return await shop.carts.get(user_id)
 
 
 @tool("Add to cart")
@@ -202,7 +202,7 @@ async def add_to_cart(shop: Shop, user_id: UUID, given: CartItemAddRequest) -> C
     Every dish is checked against the user's diet and allergens. A cart holds dishes from one
     restaurant only.
     """
-    return (await shop.carts.add(user_id, given.dish_id, given.quantity)).cart
+    return await shop.carts.add(user_id, given.dish_id, given.quantity)
 
 
 @tool("Change quantity", repeatable=True)
@@ -210,14 +210,14 @@ async def update_cart_item(
     shop: Shop, user_id: UUID, given: CartItemUpdateArguments
 ) -> CartResponse:
     """Set how many of a dish are in the cart. `item_id` is the item's `id` in the cart."""
-    return (await shop.carts.change(user_id, given.item_id, given.quantity)).cart
+    return await shop.carts.change(user_id, given.item_id, given.quantity)
 
 
 @tool("Remove from cart", destroys=True)
 async def remove_from_cart(shop: Shop, user_id: UUID, given: CartItemArguments) -> CartResponse:
     """Take a dish out of the cart. `item_id` is the item's `id` in the cart."""
     await shop.carts.remove(user_id, given.item_id)
-    return (await shop.carts.get(user_id)).cart
+    return await shop.carts.get(user_id)
 
 
 @tool("Preview order")

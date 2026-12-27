@@ -3,7 +3,7 @@ import type { Report } from "./report.ts";
 type Env = Record<string, string | undefined>;
 
 /** Splits `name=value,name=value`, where values may be percent-encoded. */
-export function headersFrom(raw: string): Record<string, string> {
+function headersFrom(raw: string): Record<string, string> {
   const pairs = raw.split(",").filter((pair) => pair.trim());
   return Object.fromEntries(
     pairs.map((pair) => {
@@ -17,7 +17,7 @@ export function headersFrom(raw: string): Record<string, string> {
 }
 
 /** The numbers of a run as OTLP, the format of the API's own metrics. */
-export function asMetrics({ summary, models }: Report, now: number) {
+function asMetrics({ summary, models }: Report, now: number) {
   const gauges = {
     success_rate: summary.success_rate,
     violations: summary.violations,

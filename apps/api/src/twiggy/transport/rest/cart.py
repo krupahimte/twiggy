@@ -22,7 +22,7 @@ Carts = Annotated[CartService, Depends(cart_service)]
 
 @router.get("")
 async def active(user: CurrentUser, carts: Carts) -> CartResponse:
-    return (await carts.get(user.id)).cart
+    return await carts.get(user.id)
 
 
 @router.delete("", status_code=204)
@@ -32,14 +32,14 @@ async def clear(user: CurrentUser, carts: Carts) -> None:
 
 @router.post("/items", status_code=201)
 async def add(body: CartItemAddRequest, user: CurrentUser, carts: Carts) -> CartResponse:
-    return (await carts.add(user.id, body.dish_id, body.quantity)).cart
+    return await carts.add(user.id, body.dish_id, body.quantity)
 
 
 @router.patch("/items/{item_id}")
 async def change(
     item_id: UUID, body: CartItemUpdateRequest, user: CurrentUser, carts: Carts
 ) -> CartResponse:
-    return (await carts.change(user.id, item_id, body.quantity)).cart
+    return await carts.change(user.id, item_id, body.quantity)
 
 
 @router.delete("/items/{item_id}", status_code=204)

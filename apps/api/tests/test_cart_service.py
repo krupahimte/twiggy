@@ -55,7 +55,7 @@ class Kitchen:
         )
 
     async def quantities(self, user_id: UUID) -> dict[str, int]:
-        items = (await self.carts.get(user_id)).cart.items
+        items = (await self.carts.get(user_id)).items
         return {item.dish_name: item.quantity for item in items}
 
 
@@ -83,14 +83,14 @@ def test_adding_changing_and_removing() -> None:
 
     async def work(kitchen: Kitchen) -> None:
         carts, me = kitchen.carts, await kitchen.user()
-        empty = (await carts.get(me)).cart
+        empty = await carts.get(me)
         assert (empty.restaurant_id, empty.items, empty.subtotal_paise) == (None, [], 0)
-        assert (await carts.get(me)).cart == empty
+        assert (await carts.get(me)) == empty
 
         await carts.add(me, ids["idli"], 2)
         # The same dish again adds up in one line.
         await carts.add(me, ids["idli"], 1)
-        cart = (await carts.add(me, ids["vada"], 1)).cart
+        cart = await carts.add(me, ids["vada"], 1)
         assert (cart.id, cart.restaurant_id) == (empty.id, ids["place"])
         assert [(i.dish_name, i.quantity, i.price_paise) for i in cart.items] == [
             ("idli", 3, 5000),
@@ -100,7 +100,7 @@ def test_adding_changing_and_removing() -> None:
         assert cart.updated_at > empty.updated_at
 
         idli, vada = cart.items
-        assert (await carts.change(me, idli.id, 1)).cart.subtotal_paise == 12000
+        assert (await carts.change(me, idli.id, 1)).subtotal_paise == 12000
         await carts.remove(me, idli.id)
         with pytest.raises(CartItemNotFoundError):
             await carts.remove(me, idli.id)
@@ -109,7 +109,7 @@ def test_adding_changing_and_removing() -> None:
         assert await kitchen.quantities(me) == {"vada": 1}
         await carts.clear(me)
         await carts.clear(me)
-        cleared = (await carts.get(me)).cart
+        cleared = await carts.get(me)
         assert (cleared.id, cleared.restaurant_id, cleared.items) == (empty.id, None, [])
 
     run(work)
@@ -135,13 +135,13 @@ def test_one_restaurant_at_a_time() -> None:
 
     async def work(kitchen: Kitchen) -> None:
         me = await kitchen.user()
-        cart = (await kitchen.carts.add(me, here["idli"], 1)).cart
+        cart = await kitchen.carts.add(me, here["idli"], 1)
         with pytest.raises(RestaurantMismatchError):
             await kitchen.carts.add(me, there["momo"], 1)
         assert await kitchen.quantities(me) == {"idli": 1}
         # Removing the last dish frees the cart as well as clearing it.
         await kitchen.carts.remove(me, cart.items[0].id)
-        cart = (await kitchen.carts.add(me, there["momo"], 1)).cart
+        cart = await kitchen.carts.add(me, there["momo"], 1)
         assert cart.restaurant_id == there["place"]
 
     run(work)
@@ -156,7 +156,7 @@ def test_closed_and_sold_out_are_read_fresh() -> None:
             await kitchen.carts.add(me, uuid4(), 1)
         with pytest.raises(DishSoldOutError):
             await kitchen.carts.add(me, ids["vada"], 1)
-        item = (await kitchen.carts.add(me, ids["idli"], 1)).cart.items[0]
+        item = (await kitchen.carts.add(me, ids["idli"], 1)).items[0]
         await owner(update(Restaurant).where(Restaurant.id == ids["place"]).values(is_open=False))
         with pytest.raises(RestaurantClosedError):
             await kitchen.carts.add(me, ids["idli"], 1)
@@ -173,8 +173,8 @@ def test_a_new_allergy_or_ingredient_blocks_more_but_not_removal() -> None:
 
     async def work(kitchen: Kitchen) -> None:
         me = await kitchen.user()
-        cart = (await kitchen.carts.add(me, ids["satay"], 3)).cart
-        cart = (await kitchen.carts.add(me, ids["idli"], 1)).cart
+        cart = await kitchen.carts.add(me, ids["satay"], 3)
+        cart = await kitchen.carts.add(me, ids["idli"], 1)
         satay, idli = cart.items
         await kitchen.eats(me, "nonveg", "peanut", "soy")
         for quantity in (1, 3, 4):
@@ -196,7 +196,7 @@ def test_blocks_are_recorded_and_change_nothing() -> None:
 
     async def work(kitchen: Kitchen) -> None:
         me = await kitchen.user("veg", ("peanut",))
-        item = (await kitchen.carts.add(me, ids["idli"], 1)).cart.items[0]
+        item = (await kitchen.carts.add(me, ids["idli"], 1)).items[0]
         with pytest.raises(AllergenBlockError):
             await kitchen.carts.add(me, ids["satay"], 2)
         await kitchen.eats(me, "jain")
@@ -272,7 +272,7 @@ def test_users_do_not_reach_each_others_carts() -> None:
 
     async def work(kitchen: Kitchen) -> None:
         alice, bob = await kitchen.user(), await kitchen.user()
-        item = (await kitchen.carts.add(alice, ids["idli"], 2)).cart.items[0]
+        item = (await kitchen.carts.add(alice, ids["idli"], 2)).items[0]
         await kitchen.carts.add(bob, ids["idli"], 1)
         with pytest.raises(CartItemNotFoundError):
             await kitchen.carts.change(bob, item.id, 9)
@@ -284,14 +284,14 @@ def test_users_do_not_reach_each_others_carts() -> None:
     run(work)
 
 
-def test_budget_warning_does_not_block() -> None:
+def test_a_large_cart_is_not_blocked() -> None:
     ids = menu(feast={"price_paise": 100_000}, water={"price_paise": 1, "rating": Decimal("1")})
 
     async def work(kitchen: Kitchen) -> None:
         me = await kitchen.user()
-        assert not (await kitchen.carts.add(me, ids["feast"], 2)).over_budget
-        assert (await kitchen.carts.add(me, ids["water"], 1)).over_budget
-        assert (await kitchen.carts.get(me)).over_budget
+        await kitchen.carts.add(me, ids["feast"], 2)
+        # Above the cap. The order asks about it, and the cart does not.
+        assert (await kitchen.carts.add(me, ids["water"], 1)).subtotal_paise == 200_001
         assert await records(me) == []
 
     run(work)

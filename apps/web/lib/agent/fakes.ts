@@ -15,7 +15,7 @@ import { type Asked, turnLog } from "./turn-log.ts";
 
 export const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-export const PROFILE: ProfileResponse = {
+const PROFILE: ProfileResponse = {
   diet: "veg",
   allergens: ["peanut"],
   city: "Pune",
@@ -68,7 +68,7 @@ export const bad = (code: string, message: string) => ({
 type Answers = Record<string, (input: never) => unknown>;
 
 /** The tools as the MCP client would give them, and a list of the calls that reached them. */
-export function fakeShop(answers: Answers) {
+function fakeShop(answers: Answers) {
   const calls: { name: string; input: unknown; signal?: AbortSignal }[] = [];
   const tools: ToolSet = {};
   for (const [name, answer] of Object.entries(answers)) {

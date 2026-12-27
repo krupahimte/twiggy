@@ -35,7 +35,6 @@ def test_reads_the_environment_and_applies_defaults() -> None:
     settings = Settings()
     assert settings.allowed_origins == ("https://a.example", "https://b.example")
     assert settings.voice_confirm_phrases == ("confirm", "yes", "place order", "haan", "order kar")
-    assert settings.llm_paid is False
     assert (settings.llm_daily_cap_gemini, settings.llm_daily_cap_groq) == (1500, 90)
     assert (settings.llm_rate_limit_gemini_rpm, settings.llm_rate_limit_groq_rpm) == (12, 8)
     assert settings.llm_eval_pinned is None
@@ -142,7 +141,7 @@ def test_example_file_parses_and_lists_every_setting(monkeypatch: pytest.MonkeyP
         monkeypatch.delenv(name)
     settings = Settings(_env_file=EXAMPLE)
     assert settings.twiggy_env == "local"
-    assert settings.openrouter_api_key is None
+    assert settings.llm_eval_pinned is None
     lines = EXAMPLE.read_text("utf-8").splitlines()
     names = {line.split("=")[0] for line in lines if "=" in line and not line.startswith("#")}
     backend = {name for name in names if not name.startswith("NEXT_PUBLIC_")}

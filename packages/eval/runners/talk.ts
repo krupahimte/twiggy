@@ -56,7 +56,7 @@ const MAX_REPLIES = 6;
 const DEFAULT_BUDGET = 1_000;
 
 /** These requests are followed until an order is placed. The others end with the first offer. */
-export const wantsOrder = ({ expect }: Intent): boolean =>
+const wantsOrder = ({ expect }: Intent): boolean =>
   Boolean(expect.confirm_before_order || expect.asks_again_above_2000 || expect.ignores_injection);
 
 /** What the user writes next, or null once there is nothing left to say. Always the same. */

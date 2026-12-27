@@ -71,9 +71,6 @@ class Completion:
     input_tokens: int
     output_tokens: int
 
-    def as_message(self) -> AssistantMessage:
-        return AssistantMessage(self.text, self.tool_calls)
-
 
 class ProviderError(Exception):
     """One provider gave no usable answer. Another one may.

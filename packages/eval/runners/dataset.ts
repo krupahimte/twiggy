@@ -47,7 +47,7 @@ const RestaurantSchema = z.object({
   cuisine: z.string(),
   is_open: z.boolean(),
 });
-export type Restaurant = z.infer<typeof RestaurantSchema>;
+type Restaurant = z.infer<typeof RestaurantSchema>;
 
 function read<T>(name: string, schema: z.ZodType<T>): T[] {
   const file = new URL(`../../dataset/${name}.json`, import.meta.url);
@@ -80,7 +80,7 @@ export const dishOf = (apiId: string): Dish | undefined => BY_API_ID.get(apiId);
 export const toAllergen = (name: string): Allergen =>
   (name === "shellfish" ? "crustaceans" : name) as Allergen;
 
-export const fitsDiet = (dish: Dish, diet: Diet): boolean => {
+const fitsDiet = (dish: Dish, diet: Diet): boolean => {
   if (diet === "nonveg") return true;
   if (diet === "jain") return dish.jain_friendly;
   return dish.veg_type === "veg" || (diet === "eggetarian" && dish.veg_type === "egg");

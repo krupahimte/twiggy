@@ -1,0 +1,93 @@
+# promtool test rules alerts.test.yaml
+rule_files:
+  - alerts.yaml
+evaluation_interval: 1m
+tests:
+  - name: slow tools, but only if it lasts
+    interval: 1m
+    input_series:
+      - series: twiggy_tool_duration_seconds_bucket{tool="get_menu",le="5"}
+        values: 0+1x30
+      - series: twiggy_tool_duration_seconds_bucket{tool="get_menu",le="10"}
+        values: 0+5x30
+      - series: twiggy_tool_duration_seconds_bucket{tool="get_menu",le="+Inf"}
+        values: 0+5x30
+      - series: twiggy_tool_duration_seconds_count{tool="get_menu"}
+        values: 0+5x30
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ToolsSlow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ToolsSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: 1 in 20 tool calls takes more than 5 seconds
+              action: Look at the dashboard for the slow tool. For place_order it is usually the language model.
+  - name: one failure in a quiet hour is no alarm
+    interval: 1m
+    input_series:
+      - series: twiggy_http_request_duration_seconds_count{status="200"}
+        values: 0+1x30
+      - series: twiggy_http_request_duration_seconds_count{status="502"}
+        values: 0x10 1x20
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: RequestsFail
+        exp_alerts: []
+  - name: failing requests
+    interval: 1m
+    input_series:
+      - series: twiggy_http_request_duration_seconds_count{status="200"}
+        values: 0+20x30
+      - series: twiggy_http_request_duration_seconds_count{status="502"}
+        values: 0+1x30
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RequestsFail
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: More than 2% of requests fail on our side
+              action: Open /health to see which part is down, then search the log for upstream_failed.
+  - name: the fallback right after a start, when nothing was counted before
+    interval: 1m
+    input_series:
+      - series: twiggy_llm_calls_total{role="fallback",outcome="ok"}
+        values: _x5 3x30
+      - series: twiggy_llm_calls_total{role="first",outcome="ok"}
+        values: 0+9x30
+      - series: twiggy_errors_total{code="CONFIRMATION_EXPIRED"}
+        values: 0+2x30
+      - series: twiggy_errors_total{code="GUARDRAIL_DIET"}
+        values: 0+50x30
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LlmFallback
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: LlmFallback
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Gemini doesn't answer, and Groq takes over
+              action: Groq's 90 calls a day run out quickly, and then nobody can order. Check Gemini's status and our daily limit.
+      # It is over once 15 minutes pass without another one.
+      - eval_time: 25m
+        alertname: LlmFallback
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ConfirmationsFail
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: ConfirmationsFail
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Many orders are refused because of their confirmation
+              action: CONFIRMATION_EXPIRED points at Redis, CONFIRMATION_FOREIGN at someone who tries other people's IDs.

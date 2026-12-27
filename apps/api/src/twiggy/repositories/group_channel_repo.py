@@ -6,20 +6,11 @@ from datetime import timedelta
 from time import time
 from uuid import UUID
 
-from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
 from twiggy.db.redis import redis_errors
+from twiggy.domain.group import GroupNews
 from twiggy.telemetry import metrics
-
-
-class GroupNews(BaseModel):
-    """What everyone in the group gets. The data is an event's JSON."""
-
-    event: str
-    data: str
-    # Seconds since 1970. Only for measuring, and not passed on.
-    sent_at: float = Field(default_factory=time)
 
 
 def _channel(group_id: UUID) -> str:

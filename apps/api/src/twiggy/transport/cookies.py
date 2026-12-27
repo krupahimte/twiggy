@@ -20,7 +20,7 @@ from starlette.requests import HTTPConnection
 from starlette.responses import Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from twiggy.repositories.session_repo import TTL
+from twiggy.domain.session import SESSION_TTL
 
 SESSION_COOKIE = "twg_session"
 CSRF_COOKIE = "twg_csrf"
@@ -83,7 +83,7 @@ class CookieMiddleware:
             jar.set_cookie(
                 name,
                 value,
-                max_age=int(TTL.total_seconds()) if session_id else 0,
+                max_age=int(SESSION_TTL.total_seconds()) if session_id else 0,
                 path="/",
                 secure=self.secure,
                 httponly=name == SESSION_COOKIE,

@@ -42,7 +42,7 @@ async def start_group_order(
         id=group.id,
         share_url=f"{shop.web_origin}/join/{token.get_secret_value()}",
         expires_at=group.expires_at,
-        max_participants=min(given.max_participants, _groups(shop).most),
+        max_participants=group.max_participants,
         host_participant_id=group.my_participant_id,
     )
 

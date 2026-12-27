@@ -1,8 +1,8 @@
 import pytest
 
 from twiggy.config import database_url, migration_database_url
-from twiggy.db.models import uuid7
 from twiggy.db.session import async_url
+from twiggy.domain.ids import uuid7
 
 
 def test_hosted_url_is_translated_for_asyncpg() -> None:

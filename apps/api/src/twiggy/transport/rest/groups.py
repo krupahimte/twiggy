@@ -54,7 +54,7 @@ async def create(
         id=group.id,
         share_url=f"{request.app.state.web_origin}/join/{token.get_secret_value()}",
         expires_at=group.expires_at,
-        max_participants=min(body.max_participants, groups.most),
+        max_participants=group.max_participants,
         host_participant_id=group.my_participant_id,
     )
 
@@ -77,9 +77,7 @@ async def group(group_id: UUID, caller: GroupCaller, groups: Groups) -> GroupRes
 async def menu(
     group_id: UUID, query: Annotated[MenuQuery, Query()], caller: GroupCaller, groups: Groups
 ) -> DishPage:
-    """The menu of the group's restaurant. Guests may not read any other."""
-    restaurant_id = await groups.restaurant_id(group_id, caller)
-    found = await groups.catalog.menu(restaurant_id, query, decode(query.cursor))
+    found = await groups.menu(group_id, caller, query, decode(query.cursor))
     return DishPage(items=found.items, next_cursor=encode(found.next), page_size=query.limit)
 
 

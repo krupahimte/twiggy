@@ -4,8 +4,6 @@ Constraint and index names match the migrations, so schema comparison stays mean
 Row-level security policies and triggers live only in the migrations.
 """
 
-import secrets
-import time
 from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
@@ -33,6 +31,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
 
+from twiggy.domain.ids import uuid7
+
 type Json = dict[str, Json] | list[Json] | str | int | float | bool | None
 
 NOW = text("now()")
@@ -45,13 +45,6 @@ TSV = (
     "setweight(to_tsvector('english', cuisine), 'B') || "
     "setweight(to_tsvector('english', coalesce(description, '')), 'C')"
 )
-
-
-def uuid7() -> UUID:
-    """Time-ordered UUID, so new primary keys land at the end of the index."""
-    ms = time.time_ns() // 1_000_000
-    value = ms << 80 | 0x7 << 76 | secrets.randbits(12) << 64 | 0b10 << 62 | secrets.randbits(62)
-    return UUID(int=value)
 
 
 class Vector(UserDefinedType[list[float]]):

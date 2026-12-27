@@ -11,6 +11,7 @@ import structlog
 from pydantic import JsonValue, SecretStr
 
 from twiggy.domain.cart import MAX_QUANTITY, Eater
+from twiggy.domain.catalog import Position, Slice
 from twiggy.domain.errors import (
     CartItemNotFoundError,
     DishNotFoundError,
@@ -25,14 +26,15 @@ from twiggy.domain.errors import (
     RestaurantClosedError,
     ShareTokenInvalidError,
 )
-from twiggy.domain.group import Caller, GroupLine, GroupState, Participant, Totals
-from twiggy.repositories.group_channel_repo import GroupChannelRepo, GroupNews
+from twiggy.domain.group import Caller, GroupLine, GroupNews, GroupState, Participant, Totals
+from twiggy.repositories.group_channel_repo import GroupChannelRepo
 from twiggy.repositories.group_repo import GroupEdit, GroupRepo
 from twiggy.repositories.profile_repo import ProfileRepo
 from twiggy.services.catalog_service import CatalogService
 from twiggy.services.confirmation_service import ConfirmationService
 from twiggy.services.guardrail_service import Guard, GuardrailService
 from twiggy.services.order_service import KEEP_ALIVE, LONGEST_STREAM, OrderService
+from twiggy_schemas.catalog import DishResponse, MenuQuery
 from twiggy_schemas.common import Model
 from twiggy_schemas.enums import GroupStatus
 from twiggy_schemas.events import (
@@ -228,10 +230,12 @@ class GroupService:
             max_participants=state.max_participants,
         )
 
-    async def restaurant_id(self, group_id: UUID, caller: Caller) -> UUID:
-        """Whose menu this caller may read."""
+    async def menu(
+        self, group_id: UUID, caller: Caller, query: MenuQuery, after: Position | None
+    ) -> Slice[DishResponse]:
+        """The menu of the group's restaurant. Guests may not read any other."""
         state, _ = await self.groups.get(group_id, caller)
-        return state.restaurant.id
+        return await self.catalog.menu(state.restaurant.id, query, after)
 
     async def add_item(
         self, group_id: UUID, caller: Caller, dish_id: UUID, quantity: int, is_shared: bool

@@ -7,8 +7,9 @@ from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from tests.helpers import Factory, as_app
-from twiggy.db.models import Profile, User, uuid7
+from twiggy.db.models import Profile, User
 from twiggy.db.session import user_session
+from twiggy.domain.ids import uuid7
 
 
 async def add_user(factory: Factory, city: str) -> UUID:

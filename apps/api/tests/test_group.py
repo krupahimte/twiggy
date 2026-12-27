@@ -26,7 +26,8 @@ from tests.test_order_stream import watching
 from tests.test_token_routes import new_token, signed_in
 from twiggy.db.models import Dish, GroupCart, GroupParticipant, GuardrailLog, Order
 from twiggy.domain.errors import RedisUnavailableError
-from twiggy.repositories.group_channel_repo import GroupChannelRepo, GroupNews
+from twiggy.domain.group import GroupNews
+from twiggy.repositories.group_channel_repo import GroupChannelRepo
 from twiggy.services import group_service
 from twiggy.workers.group_sweeper import GroupSweeper
 

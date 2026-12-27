@@ -1,10 +1,14 @@
 """A signed-in browser."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
 from twiggy_schemas.common import Timestamp
+
+# Both the session and its cookies last this long after the latest request.
+SESSION_TTL = timedelta(days=7)
 
 
 class Session(BaseModel):

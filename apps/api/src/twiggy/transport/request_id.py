@@ -8,7 +8,7 @@ from opentelemetry import trace
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from twiggy.db.models import uuid7
+from twiggy.domain.ids import uuid7
 from twiggy.telemetry import metrics
 
 HEADER = "X-Request-ID"

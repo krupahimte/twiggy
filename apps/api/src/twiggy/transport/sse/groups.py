@@ -13,7 +13,7 @@ from fastapi.sse import EventSourceResponse, format_sse_event
 from starlette.responses import Response
 
 from twiggy.domain.errors import TwiggyError
-from twiggy.repositories.group_channel_repo import GroupNews
+from twiggy.domain.group import GroupNews
 from twiggy.transport.guest import GroupCaller
 from twiggy.transport.rest.groups import Groups
 from twiggy.transport.sse.open_streams import group_stream

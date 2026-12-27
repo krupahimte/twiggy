@@ -2,7 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import timedelta
+from time import time
 from uuid import UUID
+
+from pydantic import BaseModel, Field
 
 from twiggy.domain.cart import CartLine, CartState, Diner, Eater
 from twiggy_schemas.catalog import RestaurantRef
@@ -95,6 +98,15 @@ class Totals:
         """Split the shared part. What cannot be divided goes to those who joined first."""
         each, left = divmod(self.shared, len(self.own))
         return {one: each + (place < left) for place, one in enumerate(self.own)}
+
+
+class GroupNews(BaseModel):
+    """What everyone in the group gets. The data is an event's JSON."""
+
+    event: str
+    data: str
+    # Seconds since 1970. Only for measuring, and not passed on.
+    sent_at: float = Field(default_factory=time)
 
 
 # As for a cart: only the guardrail service may create one, and a test checks that.

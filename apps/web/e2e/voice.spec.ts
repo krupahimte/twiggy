@@ -60,7 +60,8 @@ for (const [name, trials] of Object.entries(TRIALS)) {
 test("from the first word to the door, and back to text", async ({ page }) => {
   await fakeVoice(page);
   await readyUser(page);
-  const started = page.waitForResponse("**/api/v1/voice/sessions");
+  // As long as opening may take. Windows sometimes needs five seconds to start its sound.
+  const started = page.waitForResponse("**/api/v1/voice/sessions", { timeout: 20_000 });
   await openVoice(page);
   const { id } = await (await started).json();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}\/voice$/);

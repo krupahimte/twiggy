@@ -10,8 +10,9 @@ const schemas = new Map(Object.entries(generated));
 
 // Reduces a JSON Schema to the parts both sides must agree on.
 function shape(schema, defs) {
-  if (schema.$ref) return shape(defs[schema.$ref.split("/").at(-1)], defs);
   const out = schema.default === undefined ? {} : { default: schema.default };
+  // A field can refer to a type and have a default of its own.
+  if (schema.$ref) return { ...shape(defs[schema.$ref.split("/").at(-1)], defs), ...out };
   // `type: ["string", "null"]` and `anyOf` with both types mean the same.
   const options =
     schema.anyOf ??
